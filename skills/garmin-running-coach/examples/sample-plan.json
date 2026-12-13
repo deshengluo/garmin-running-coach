@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.0",
+  "plan_title": "Synthetic 10K Threshold & Base Block (4-Week Sample)",
+  "generated_at": "2026-04-01",
+  "language": "en",
+  "athlete_label": "Runner A (Synthetic)",
+  "goal": {
+    "event": "Spring 10K Road Race",
+    "target_date": "2026-05-03",
+    "target_outcome": "Sub-47:00 strong, even-paced finish"
+  },
+  "safety_status": {
+    "level": "GREEN",
+    "summary": "ACWR 1.08 within 0.80-1.25 sweet spot; 7d RHR (-0.6 bpm) and HRV (+3.2%) stable; no pain reported.",
+    "downgrade_rule": "If morning RHR >= +5 bpm, sleep < 6h, or soreness >= 3/10, convert quality workout to 35 min Z2 easy."
+  },
+  "phases": [
+    {
+      "name": "Phase 1: Threshold Introduction",
+      "weeks": "1-3",
+      "focus": "Maintain 80% Z2 aerobic volume while adding controlled tempo blocks"
+    },
+    {
+      "name": "Phase 2: Cutback & Consolidation",
+      "weeks": "4",
+      "focus": "Reduce volume 20% to absorb load and sharpen cadence"
+    }
+  ],
+  "training_zones": [
+    {
+      "zone": "Z1-Z2 Easy",
+      "pace": "5:35-6:00 /km",
+      "hr": "132-148 bpm",
+      "rpe": "3-4 / 10",
+      "purpose": "Aerobic base, capillary growth, recovery"
+    },
+    {
+      "zone": "Z3 Steady / Cruise",
+      "pace": "5:00-5:15 /km",
+      "hr": "150-161 bpm",
+      "rpe": "5-6 / 10",
+      "purpose": "Aerobic strength without excessive lactate accumulation"
+    },
+    {
+      "zone": "Z4 Lactate Threshold",
+      "pace": "4:34-4:44 /km",
+      "hr": "165-173 bpm",
+      "rpe": "7-8 / 10",
+      "purpose": "Raise sustainable 10K cruise speed"
+    }
+  ],
+  "weekly_summary": [
+    {"week": 1, "phase": "Base+Tempo", "target_distance_km": 34.0, "runs": 4, "key_workout": "3x6 min Threshold (2 min jog) + 14 km Long Run", "is_cutback": false},
+    {"week": 2, "phase": "Base+Tempo", "target_distance_km": 36.0, "runs": 4, "key_workout": "2x10 min Threshold + 15 km Long Run", "is_cutback": false},
+    {"week": 3, "phase": "Build", "target_distance_km": 38.0, "runs": 4, "key_workout": "20 min Continuous Tempo + 15 km Long Run", "is_cutback": false},
+    {"week": 4, "phase": "Cutback", "target_distance_km": 30.0, "runs": 4, "key_workout": "3x4 min Tempo + 11 km Easy Long Run", "is_cutback": true}
+  ],
+  "sessions": [
+    {
+      "week": 1,
+      "date": "2026-04-06",
+      "day_of_week": "Mon",
+      "session_type": "Rest",
+      "title": "Rest & Mobility",
+      "target_distance_km": 0,
+      "target_duration_min": 0,
+      "pace_target": "—",
+      "hr_rpe_target": "—",
+      "purpose": "Post-long-run recovery",
+      "status": "Recommended"
+    },
+    {
+      "week": 1,
+      "date": "2026-04-07",
+      "day_of_week": "Tue",
+      "session_type": "Easy",
+      "title": "Easy Aerobic Run + 4x20s Strides",
+      "target_distance_km": 7.0,
+      "target_duration_min": 40,
+      "pace_target": "5:40-6:00 /km",
+      "hr_rpe_target": "134-146 bpm / RPE 3-4",
+      "purpose": "Aerobic maintenance + leg turnover",
+      "status": "Recommended"
+    },
+    {
+      "week": 1,
+      "date": "2026-04-08",
+      "day_of_week": "Wed",
+      "session_type": "Rest",
+      "title": "Rest or 20 min Core/Strength",
+      "target_distance_km": 0,
+      "target_duration_min": 0,
+      "pace_target": "—",
+      "hr_rpe_target": "RPE 2-3",
+      "purpose": "Joint stability before quality day",
+      "status": "Recommended"
+    },
+    {
+      "week": 1,
+      "date": "2026-04-09",
+      "day_of_week": "Thu",
+      "session_type": "Threshold",
+      "title": "2 km WU + 3x6 min Threshold (2 min easy jog) + 1.5 km CD",
+      "target_distance_km": 8.0,
+      "target_duration_min": 45,
+      "pace_target": "4:36-4:44 /km (main reps)",
+      "hr_rpe_target": "165-172 bpm / RPE 7",
+      "purpose": "Lactate clearance & 10K rhythm",
+      "status": "Recommended"
+    },
+    {
+      "week": 1,
+      "date": "2026-04-11",
+      "day_of_week": "Sat",
+      "session_type": "Easy",
+      "title": "Easy Shakeout Run",
+      "target_distance_km": 5.0,
+      "target_duration_min": 30,
+      "pace_target": "5:45-6:05 /km",
+      "hr_rpe_target": "< 144 bpm / RPE 3",
+      "purpose": "Recovery & blood flow ahead of long run",
+      "status": "Recommended"
+    },
+    {
+      "week": 1,
+      "date": "2026-04-12",
+      "day_of_week": "Sun",
+      "session_type": "Long Run",
+      "title": "Easy Aerobic Long Run",
+      "target_distance_km": 14.0,
+      "target_duration_min": 82,
+      "pace_target": "5:40-6:00 /km",
+      "hr_rpe_target": "136-148 bpm / RPE 4",
+      "purpose": "Capillary density & aerobic durability",
+      "status": "Recommended"
+    }
+  ]
+}

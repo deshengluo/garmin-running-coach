@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-04-01T08:00:00+00:00",
+  "source": "garmin_connect_web (global)",
+  "as_of_date": "2026-03-31",
+  "date_range_90d": {
+    "start": "2026-01-01",
+    "end": "2026-03-31"
+  },
+  "warnings": [],
+  "athlete_profile": {
+    "vo2max_running": 48.5,
+    "lactate_threshold_hr": 170,
+    "lactate_threshold_pace_sec_per_km": 276.0,
+    "training_status": "Productive",
+    "acute_load": 410,
+    "chronic_load": 385,
+    "load_ratio": 1.06
+  },
+  "summary_90d": {
+    "total_runs": 42,
+    "total_distance_km": 324.5,
+    "total_duration_hours": 30.8,
+    "longest_run_km": 15.0,
+    "avg_pace_sec_per_km": 342.0,
+    "avg_hr": 145
+  },
+  "acwr": {
+    "window_7d": "2026-03-25..2026-03-31",
+    "window_28d": "2026-03-04..2026-03-31",
+    "runs_7d": 4,
+    "runs_28d": 15,
+    "acute_distance_km_7d": 32.0,
+    "prev_7d_distance_km": 30.0,
+    "chronic_distance_weekly_avg_28d_km": 29.5,
+    "acwr_distance": 1.08,
+    "acute_duration_min_7d": 182.0,
+    "chronic_duration_weekly_avg_28d_min": 168.5,
+    "acwr_duration": 1.08
+  },
+  "intensity_distribution": {
+    "source": "measured_hr_zones",
+    "runs_covered": 42,
+    "total_runs_in_window": 42,
+    "easy_pct": 81.2,
+    "moderate_pct": 11.4,
+    "hard_pct": 7.4,
+    "zones_sec": {
+      "z1": 18400.0,
+      "z2": 71600.0,
+      "z3": 12650.0,
+      "z4": 6800.0,
+      "z5": 1430.0
+    }
+  },
+  "aerobic_efficiency": {
+    "qualifying_runs": 38,
+    "recent_28d_ef_avg": 1.242,
+    "prior_62d_ef_avg": 1.201,
+    "ef_delta_pct": 3.4,
+    "series": [
+      {"date": "2026-02-02", "ef": 1.195, "avg_hr": 148, "avg_pace_sec_per_km": 339.0},
+      {"date": "2026-02-16", "ef": 1.210, "avg_hr": 146, "avg_pace_sec_per_km": 340.0},
+      {"date": "2026-03-02", "ef": 1.224, "avg_hr": 145, "avg_pace_sec_per_km": 338.0},
+      {"date": "2026-03-16", "ef": 1.238, "avg_hr": 144, "avg_pace_sec_per_km": 336.0},
+      {"date": "2026-03-30", "ef": 1.251, "avg_hr": 143, "avg_pace_sec_per_km": 335.0}
+    ]
+  },
+  "weekly_breakdown": [
+    {"week_label": "2026-W02", "week_start": "2026-01-05", "week_end": "2026-01-11", "is_partial_week": false, "runs": 3, "distance_km": 22.0, "duration_min": 128.0, "longest_run_km": 9.0, "avg_pace_sec_per_km": 349.1, "avg_hr": 148, "aerobic_efficiency": 1.185, "wow_distance_delta_pct": null},
+    {"week_label": "2026-W03", "week_start": "2026-01-12", "week_end": "2026-01-18", "is_partial_week": false, "runs": 3, "distance_km": 24.0, "duration_min": 139.0, "longest_run_km": 10.0, "avg_pace_sec_per_km": 347.5, "avg_hr": 147, "aerobic_efficiency": 1.192, "wow_distance_delta_pct": 9.1},
+    {"week_label": "2026-W04", "week_start": "2026-01-19", "week_end": "2026-01-25", "is_partial_week": false, "runs": 3, "distance_km": 25.5, "duration_min": 147.0, "longest_run_km": 11.0, "avg_pace_sec_per_km": 345.9, "avg_hr": 147, "aerobic_efficiency": 1.198, "wow_distance_delta_pct": 6.2},
+    {"week_label": "2026-W05", "week_start": "2026-01-26", "week_end": "2026-02-01", "is_partial_week": false, "runs": 3, "distance_km": 20.0, "duration_min": 116.0, "longest_run_km": 9.0, "avg_pace_sec_per_km": 348.0, "avg_hr": 144, "aerobic_efficiency": 1.205, "wow_distance_delta_pct": -21.6},
+    {"week_label": "2026-W06", "week_start": "2026-02-02", "week_end": "2026-02-08", "is_partial_week": false, "runs": 4, "distance_km": 27.0, "duration_min": 154.0, "longest_run_km": 12.0, "avg_pace_sec_per_km": 342.2, "avg_hr": 146, "aerobic_efficiency": 1.208, "wow_distance_delta_pct": 35.0},
+    {"week_label": "2026-W07", "week_start": "2026-02-09", "week_end": "2026-02-15", "is_partial_week": false, "runs": 4, "distance_km": 29.0, "duration_min": 165.0, "longest_run_km": 13.0, "avg_pace_sec_per_km": 341.4, "avg_hr": 145, "aerobic_efficiency": 1.215, "wow_distance_delta_pct": 7.4},
+    {"week_label": "2026-W08", "week_start": "2026-02-16", "week_end": "2026-02-22", "is_partial_week": false, "runs": 4, "distance_km": 30.5, "duration_min": 173.0, "longest_run_km": 14.0, "avg_pace_sec_per_km": 340.3, "avg_hr": 145, "aerobic_efficiency": 1.221, "wow_distance_delta_pct": 5.2},
+    {"week_label": "2026-W09", "week_start": "2026-02-23", "week_end": "2026-03-01", "is_partial_week": false, "runs": 3, "distance_km": 23.5, "duration_min": 134.0, "longest_run_km": 10.5, "avg_pace_sec_per_km": 342.1, "avg_hr": 143, "aerobic_efficiency": 1.228, "wow_distance_delta_pct": -23.0},
+    {"week_label": "2026-W10", "week_start": "2026-03-02", "week_end": "2026-03-08", "is_partial_week": false, "runs": 4, "distance_km": 28.5, "duration_min": 161.0, "longest_run_km": 13.0, "avg_pace_sec_per_km": 338.9, "avg_hr": 144, "aerobic_efficiency": 1.233, "wow_distance_delta_pct": 21.3},
+    {"week_label": "2026-W11", "week_start": "2026-03-09", "week_end": "2026-03-15", "is_partial_week": false, "runs": 4, "distance_km": 30.0, "duration_min": 169.0, "longest_run_km": 14.0, "avg_pace_sec_per_km": 338.0, "avg_hr": 144, "aerobic_efficiency": 1.239, "wow_distance_delta_pct": 5.3},
+    {"week_label": "2026-W12", "week_start": "2026-03-16", "week_end": "2026-03-22", "is_partial_week": false, "runs": 4, "distance_km": 32.0, "duration_min": 180.0, "longest_run_km": 15.0, "avg_pace_sec_per_km": 337.5, "avg_hr": 143, "aerobic_efficiency": 1.246, "wow_distance_delta_pct": 6.7},
+    {"week_label": "2026-W13", "week_start": "2026-03-23", "week_end": "2026-03-29", "is_partial_week": false, "runs": 4, "distance_km": 32.5, "duration_min": 182.0, "longest_run_km": 15.0, "avg_pace_sec_per_km": 336.0, "avg_hr": 143, "aerobic_efficiency": 1.251, "wow_distance_delta_pct": 1.6}
+  ],
+  "recovery_summary": {
+    "resting_hr": {"latest": 51.0, "latest_date": "2026-03-31", "avg_7d": 51.4, "n_7d": 7, "avg_28d": 52.0, "n_28d": 28, "avg_90d": 52.6, "n_90d": 88, "delta_7d_vs_28d": -0.6, "delta_7d_vs_28d_pct": -1.2, "delta_7d_vs_90d": -1.2},
+    "hrv_overnight_ms": {"latest": 60.0, "latest_date": "2026-03-31", "avg_7d": 58.6, "n_7d": 7, "avg_28d": 56.8, "n_28d": 28, "avg_90d": 55.2, "n_90d": 85, "delta_7d_vs_28d": 1.8, "delta_7d_vs_28d_pct": 3.2, "delta_7d_vs_90d": 3.4},
+    "sleep_hours": {"latest": 7.6, "latest_date": "2026-03-31", "avg_7d": 7.42, "n_7d": 7, "avg_28d": 7.31, "n_28d": 28, "avg_90d": 7.25, "n_90d": 86, "delta_7d_vs_28d": 0.11, "delta_7d_vs_28d_pct": 1.5, "delta_7d_vs_90d": 0.17},
+    "sleep_score": {"latest": 83.0, "latest_date": "2026-03-31", "avg_7d": 80.5, "n_7d": 7, "avg_28d": 78.9, "n_28d": 28, "avg_90d": 77.8, "n_90d": 86, "delta_7d_vs_28d": 1.6, "delta_7d_vs_28d_pct": 2.0, "delta_7d_vs_90d": 2.7},
+    "stress_avg": {"latest": 24.0, "latest_date": "2026-03-31", "avg_7d": 25.4, "n_7d": 7, "avg_28d": 27.1, "n_28d": 28, "avg_90d": 28.0, "n_90d": 88, "delta_7d_vs_28d": -1.7, "delta_7d_vs_28d_pct": -6.3, "delta_7d_vs_90d": -2.6},
+    "body_battery_high": {"latest": 90.0, "latest_date": "2026-03-31", "avg_7d": 86.4, "n_7d": 7, "avg_28d": 84.2, "n_28d": 28, "avg_90d": 82.9, "n_90d": 85, "delta_7d_vs_28d": 2.2, "delta_7d_vs_28d_pct": 2.6, "delta_7d_vs_90d": 3.5},
+    "training_readiness": {"latest": 79.0, "latest_date": "2026-03-31", "avg_7d": 75.8, "n_7d": 7, "avg_28d": 73.1, "n_28d": 28, "avg_90d": 71.5, "n_90d": 82, "delta_7d_vs_28d": 2.7, "delta_7d_vs_28d_pct": 3.7, "delta_7d_vs_90d": 4.3}
+  },
+  "safety_flags": [],
+  "recent_activities": [
+    {
+      "activity_id": "900001",
+      "activity_name": "Easy Aerobic Run",
+      "activity_type": "running",
+      "start_time_local": "2026-03-30T07:05:00+08:00",
+      "date": "2026-03-30",
+      "duration_sec": 2680.0,
+      "distance_m": 8000.0,
+      "distance_km": 8.0,
+      "avg_pace_sec_per_km": 335.0,
+      "avg_hr": 143,
+      "max_hr": 154,
+      "avg_cadence_spm": 176
+    }
+  ]
+}

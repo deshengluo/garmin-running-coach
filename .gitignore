@@ -1,0 +1,33 @@
+# Local coaching workspaces & personal runner data (never commit)
+runner-workspace/
+runner-data/
+personal-data/
+workouts/
+exports/
+
+# Raw Garmin activity / health files
+*.tcx
+*.fit
+*.gpx
+*.csv
+*.ics
+*.html
+!skills/**/examples/*.html
+
+# Keep example fixtures and tests
+!skills/**/examples/*
+!tests/**
+
+# Python & OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.env

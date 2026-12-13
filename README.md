@@ -1,0 +1,155 @@
+# Garmin Running Coach Skill
+
+[中文说明 (README_CN.md)](./README_CN.md)
+
+An open-source [Agent Skills](https://agentskills.io) package that turns your AI coding/assistant agent (Antigravity, Claude Code, Codex, etc.) into a structured, safety-first **Garmin Connect Running Coach**.
+
+It helps runners analyze the last ~90 days of Garmin Connect training and recovery metrics, generate periodized 4–12 week plans, export self-contained visual HTML reports and ICS/CSV schedules, and run an ongoing daily coaching log — **with zero external Python dependencies and zero GPS/credential leakage**.
+
+---
+
+## Features
+
+- **Read-only Garmin Connect Collector (`collect_garmin.js`)**: Runs in a user-logged-in browser session on either `connect.garmin.com` (Global) or `connect.garmin.cn` (China). Fetches ~90 days of running activities and recovery metrics (resting HR, HRV, sleep, body battery, stress, training status/load, VO2 max), handles partial endpoint failures gracefully, deduplicates by `activityId`/date, and **strips all GPS coordinates, polylines, and location strings**.
+- **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes 12-week volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d recovery baselines.
+- **Visual Report & Calendar Exporter (`render_report.py`)**: Produces a self-contained single-file HTML assessment & training report (inline SVG charts, no CDN) plus `.ics` calendar and `.csv` schedule exports.
+- **Rolling Coaching Workspace (`update_logs.py`)**: Maintains local `current-status.md`, `running-log.csv` (deduplicated, with in-place 24–48h delayed feedback updates so mileage is never double-counted), and `recovery-log.csv` (one row per date).
+- **Safety-First Coaching Playbook**: Enforces measured vs. self-reported vs. inferred fact layering, red-flag safety gates (sharp/localized pain, HRV drop + RHR rebound, severe sleep deficit, abnormal HR/symptoms), dual-anchor prescriptions (pace + HR/RPE), and no-makeup-run downgrade rules.
+
+---
+
+## Installation
+
+Choose either **Script Installation** (fastest via terminal) or **AI Prompt Installation** (copy-paste into your AI agent).
+
+### Method 1: Script Installation
+
+#### Option A: One-line remote install script (macOS / Linux)
+
+Install globally for Antigravity, Claude Code, and Codex at once:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach
+```
+
+Or specify a single agent or project scope:
+
+```bash
+# Install globally for a specific agent (antigravity | claude | codex | all)
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope global
+
+# Install into the current project workspace only
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope project --project-dir "$(pwd)"
+```
+
+#### Option B: Local clone + `./install.sh` (or `npx skills`)
+
+```bash
+git clone https://github.com/deshengluo/garmin-running-coach.git
+cd garmin-running-coach
+./install.sh --target all --scope global
+```
+
+If you already use the universal Agent Skills CLI:
+
+```bash
+npx skills add deshengluo/garmin-running-coach
+```
+
+#### Target paths installed by `install.sh`
+
+- **Antigravity**: `~/.gemini/config/skills/garmin-running-coach` (global) or `<project>/.agents/skills/garmin-running-coach` (project)
+- **Claude Code**: `~/.claude/skills/garmin-running-coach` (global) or `<project>/.claude/skills/garmin-running-coach` (project)
+- **Codex**: `~/.codex/skills/garmin-running-coach` (global) or `<project>/.codex/skills/garmin-running-coach` (project)
+
+### Method 2: Install via AI Prompt
+
+Copy and send the prompt below directly to your AI agent (Antigravity, Claude Code, Codex, etc.):
+
+```text
+Please install the `garmin-running-coach` skill from https://github.com/deshengluo/garmin-running-coach into my active agent's skills directory (global by default, or into this project's skills directory if I ask):
+1. Fetch the repository (or run its `install.sh` script) and copy `skills/garmin-running-coach` to the appropriate skills path (e.g., `~/.gemini/config/skills/garmin-running-coach`, `~/.claude/skills/garmin-running-coach`, or `~/.codex/skills/garmin-running-coach`).
+2. Verify that `SKILL.md` and `scripts/analyze_runner.py` exist and run `python3 <installed-path>/scripts/analyze_runner.py --help` to confirm Python 3 works without external dependencies.
+3. Do NOT ask for my Garmin password or touch any existing personal files. Report the installed path and let me know when the skill is ready to use.
+```
+
+---
+
+## Quick Start
+
+1. **Collect or export data**:
+   - **Browser route**: Log in to [connect.garmin.com](https://connect.garmin.com) or [connect.garmin.cn](https://connect.garmin.cn) yourself, then run [`skills/garmin-running-coach/scripts/collect_garmin.js`](./skills/garmin-running-coach/scripts/collect_garmin.js) in DevTools Console (or let your agent run it via an authorized browser session).
+   - **Manual fallback**: Export your Activities CSV from Garmin Connect Web.
+2. **Analyze 90-day training & recovery**:
+   ```bash
+   python3 skills/garmin-running-coach/scripts/analyze_runner.py \
+     --input path/to/garmin-export.json \
+     --out-json runner-workspace/analysis.json \
+     --out-md runner-workspace/analysis.md
+   ```
+3. **Render HTML report, ICS calendar, and CSV schedule**:
+   ```bash
+   python3 skills/garmin-running-coach/scripts/render_report.py \
+     --analysis runner-workspace/analysis.json \
+     --plan skills/garmin-running-coach/examples/sample-plan.json \
+     --out-html runner-workspace/report.html \
+     --out-ics runner-workspace/plan.ics \
+     --out-csv runner-workspace/plan.csv
+   ```
+4. **Initialize & update your ongoing coaching workspace**:
+   ```bash
+   python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
+   python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json
+   python3 skills/garmin-running-coach/scripts/update_logs.py log-recovery --workspace runner-workspace --from-analysis runner-workspace/analysis.json
+   ```
+
+---
+
+## Repository Structure
+
+```text
+garmin-running-coach/
+├── README.md
+├── README_CN.md
+├── LICENSE
+├── .gitignore
+├── install.sh
+├── tests/
+│   └── test_scripts.py
+└── skills/
+    └── garmin-running-coach/
+        ├── SKILL.md
+        ├── scripts/
+        │   ├── collect_garmin.js
+        │   ├── analyze_runner.py
+        │   ├── render_report.py
+        │   └── update_logs.py
+        ├── references/
+        │   ├── garmin-web-guide.md
+        │   ├── coaching-playbook.md
+        │   ├── output-templates.md
+        │   ├── garmin-calendar-sync.md
+        │   └── rolling-coaching.md
+        └── examples/
+            ├── sample-analysis.json
+            ├── sample-plan.json
+            └── sample-report.md
+```
+
+---
+
+## Running Tests
+
+Requires Python 3.9+ (standard library only):
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+---
+
+## Privacy, Safety & Legal Disclaimers
+
+- **Medical Disclaimer**: This skill provides general fitness and endurance training organization based on sports-science principles. It is **not** medical advice, diagnosis, or treatment. Stop running and consult a qualified physician or sports medicine clinician if you experience chest pain, dizziness, syncope, unexplained shortness of breath, abnormal heart rhythm, or persistent/worsening musculoskeletal pain.
+- **Privacy & Credentials**: Never share Garmin passwords, session cookies, or 2FA codes with an AI agent. Always log in yourself. All provided scripts strip GPS coordinates and location metadata before outputting files.
+- **Non-Affiliation Disclaimer**: This project is an independent open-source community skill and is **not** affiliated with, endorsed by, or sponsored by Garmin Ltd. or its subsidiaries. Garmin and Garmin Connect are trademarks of Garmin Ltd.
