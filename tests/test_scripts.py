@@ -103,10 +103,15 @@ class TestAnalyzeRunner(unittest.TestCase):
 
         self.assertEqual(analysis["summary_90d"]["total_runs"], 1)
         self.assertEqual(analysis["summary_90d"]["total_distance_km"], 8.0)
+        self.assertEqual(analysis["summary_365d"]["total_runs"], 1)
+        self.assertEqual(len(analysis["monthly_breakdown"]), 12)
         self.assertIsNone(analysis["recovery_summary"]["hrv_overnight_ms"]["latest"])
+        self.assertEqual(analysis["recovery_summary"]["resting_hr"]["avg_365d"], 52.0)
 
         md = analyze_runner.render_markdown_summary(analysis)
         self.assertIn("| Overnight HRV (ms) | — |", md)
+        self.assertIn("1-Year (365d) Totals", md)
+        self.assertIn("12-Month Volume History", md)
 
     def test_english_and_chinese_csv_parsing(self) -> None:
         en_csv = self.tmp / "en.csv"
@@ -486,6 +491,11 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
         self.assertEqual(chunks[0], ("2026-01-01", "2026-01-28"))
         self.assertEqual(chunks[-1][1], "2026-03-31")
 
+        chunks_365 = fetch_garmin.iter_date_chunks(dt.date(2025, 4, 1), dt.date(2026, 3, 31), max_days=28)
+        self.assertEqual(len(chunks_365), 14)
+        self.assertEqual(chunks_365[0][0], "2025-04-01")
+        self.assertEqual(chunks_365[-1][1], "2026-03-31")
+
         # Raw JWT text response (Garmin Personal API default)
         self.assertEqual(fetch_garmin.parse_token_response("eyJhbGciOiJIUzI1NiJ9.payload.sig\n"), "eyJhbGciOiJIUzI1NiJ9.payload.sig")
         # JSON object fallback
@@ -563,11 +573,19 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
         collector = fetch_garmin.GarminPersonalApiCollector(
             api_key=fake_api_key, region="auto", http_func=fake_http, sleep_sec=0.0
         )
+        # Default collect window is 365 days; test custom 30d window and 365d window including older run
         payload = collector.collect(days=30, end_date=dt.date(2026, 3, 30), details_limit=5)
         self.assertEqual(payload["source"], "garmin_personal_api")
         self.assertEqual(payload["region"], "cn")
         self.assertEqual(len(payload["activities"]), 1)
         self.assertEqual(payload["activities"][0]["activity_id"], "8801")
+
+        # 1-year window includes the 2025-10-01 run too
+        collector_1y = fetch_garmin.GarminPersonalApiCollector(
+            api_key=fake_api_key, region="auto", http_func=fake_http, sleep_sec=0.0
+        )
+        payload_1y = collector_1y.collect(days=365, recovery_days=28, end_date=dt.date(2026, 3, 30), details_limit=5)
+        self.assertEqual(len(payload_1y["activities"]), 2)
         self.assertEqual(payload["activities"][0]["hr_zones_sec"]["z2"], 2000.0)
         self.assertEqual(payload["athlete_profile"]["vo2max_running"], 49.3)
         self.assertEqual(len(payload["recovery_daily"]), 1)

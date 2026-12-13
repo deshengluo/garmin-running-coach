@@ -1,36 +1,36 @@
 # Output Templates & Plan JSON Schema
 
-Use these structures when presenting the 90-day assessment, the periodized plan, and when building `plan.json` for `scripts/render_report.py`.
+Use these structures when presenting the 1-year (365-day) assessment, the default **3-week rolling plan**, and when building `plan.json` for `scripts/render_report.py`.
 
 ---
 
-## 1. 90-Day Assessment Report Structure (Markdown)
+## 1. 1-Year Assessment Report Structure (Markdown)
 
 Adapt headings and prose into the user's language:
 
 1. **Executive Summary & Coaching Verdict**
-   - Current fitness & readiness snapshot (3–5 bullets).
+   - 1-year durability & recent 90-day fitness snapshot (3–5 bullets).
    - Active Safety Gates (Green / Caution / Red Flag) with clear conditions.
 2. **Data Provenance & Fact Separation**
-   - Source (`connect.garmin.com` / `connect.garmin.cn` / CSV / TCX), date range, activity count, and explicit `warnings` / missing metrics (`—`).
+   - Source (`garmin_personal_api` / CSV / TCX / browser), 1-year & 90-day ranges, activity count, and explicit `warnings` / missing metrics (`—`).
    - Separate **Measured**, **Self-Reported**, and **Inferred** highlights.
-3. **12-Week Training Load & Trend Analysis**
-   - Weekly volume table (Week, Runs, Distance km, Duration, Longest Run km, Avg Pace, Avg HR, WoW %).
-   - ACWR (7d vs 28d) interpretation and Aerobic Efficiency (EF) trend.
-   - Intensity distribution check against the 80/20 target.
+3. **12-Month & 12-Week Training Load Trends**
+   - 12-month volume continuity (seasonal patterns, consistency, longest run).
+   - Recent 12-week volume table (Week, Runs, Distance km, Duration, Longest Run km, Avg Pace, Avg HR, WoW %).
+   - ACWR (7d vs 28d) interpretation, Aerobic Efficiency (EF) trend, and 80/20 intensity balance.
 4. **Recovery & Readiness Baselines**
-   - 7d vs 28–90d baseline table: RHR, Overnight HRV, Sleep Duration, Stress, Body Battery.
+   - 7d vs 28d / 90d / 365d baseline table: RHR, Overnight HRV, Sleep Duration, Stress, Body Battery.
 5. **Key Limiters & Immediate Priorities**
-   - 2–4 actionable focus areas for the next training block.
+   - 2–4 actionable focus areas for the next **3-week rolling block**.
 
 ---
 
-## 2. Periodized Plan Structure (Markdown)
+## 2. Rolling 3-Week Plan Structure (Markdown)
 
-1. **Goal, Macro-Structure & Phase Map** (e.g., Base -> Build -> Peak/Specificity -> Taper, or Return-to-Run).
+1. **Goal, Macro Context & 3-Week Focus** (briefly map longer-term phases if targeting a future race, while prescribing concrete daily sessions for the next **3 weeks** so the plan stays adaptable).
 2. **Training Zones & Dual-Anchor Reference Table** (Easy / Recovery, Steady/Aerobic, Marathon Pace, Threshold, VO2 Max Intervals — Pace + HR + RPE).
-3. **Week-by-Week Schedule** (Volume target, quality focus, exact daily sessions with distance/duration, dual anchors, and downgrade triggers).
-4. **Week 1 Execution Checklist & Next Check-In Trigger**.
+3. **3-Week Rolling Schedule** (Weekly volume targets, key focus, exact daily sessions with distance/duration, dual anchors, and downgrade triggers).
+4. **Daily Morning Check-In & Post-Run Adaptation Guide** (remind the runner they can set up a daily morning scheduled task to adjust today's session from overnight sleep/HRV/RHR, and pull fresh data post-run to decide whether the 3-week plan should change).
 
 ---
 
@@ -41,7 +41,7 @@ Build a JSON file matching this schema so `render_report.py` can generate the HT
 ```json
 {
   "schema_version": "1.0",
-  "plan_title": "10K Base & Threshold Build (8 Weeks)",
+  "plan_title": "10K Base & Threshold Build (3-Week Rolling Plan)",
   "generated_at": "2026-04-01",
   "language": "en",
   "athlete_label": "Runner A",

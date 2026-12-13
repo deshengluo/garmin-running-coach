@@ -2,16 +2,27 @@
 
 [English README](./README.md)
 
-一个符合 [Agent Skills](https://agentskills.io) 开放标准的开源跑步教练技能包，适用于 Antigravity、Claude Code、Codex 等 AI Agent。
+一个符合 [Agent Skills](https://agentskills.io) 开放标准的开源跑步教练技能包，适用于 Antigravity、Claude Code、Codex、WorkBuddy 等 AI Agent。
 
-它能帮助跑者自动采集或导入最近约 90 天的佳明（Garmin Connect）跑步与恢复数据，生成定量评估报告、4–12 周周期化训练计划、单文件可视化 HTML 报告与 ICS/CSV 日历，并支持持续跟进日常训练与延迟反馈记录——**全部 Python 脚本仅依赖标准库，零第三方依赖，且全程剥离 GPS 坐标与账户凭据**。
+与市面上死板的“16 周固定 PDF/Excel 模板”不同，**本 Skill 最大的特点就是「根据真实数据灵活调整计划」**：首次读取跑者近 **1 年（365 天）** 的佳明数据摸清耐力底子与个人恢复基线，默认生成未来 **3 周的滚动推荐训练计划**，并支持**每天起床后定时任务用昨晚睡眠/HRV 决定当天课表要不要调整**，以及**每次跑后拉取最新数据决定 3 周计划要不要变更**——**全部 Python 脚本仅依赖标准库，零第三方依赖，全程剥离 GPS 坐标与账户凭据**。
+
+---
+
+## 核心特色：根据数据灵活调整计划
+
+- **看 1 年底子，默认排 3 周滚动计划**：读取近 **1 年（365 天）** 的跑步与恢复历史（全年 12 个月连续性、季节波动、历史最长距离、365 天/90 天/28 天个人基线），默认只精细推荐未来 **3 周** 课表，不把远期计划写死，始终留出动态调整空间。
+- **每天起床后定时晨检（决定当天这堂课要不要调整）**：强烈建议将其配置为**每日定时任务**（例如每天起床后 15–30 分钟、手表同步完昨晚睡眠后自动运行）。AI 自动拉取最新数据，结合**昨晚睡眠时长/得分、夜间 HRV、晨起静息心率（RHR）**，直接给出今日决策：
+  - 🟢 **照常执行**：恢复达标，按配速 + 心率/RPE 双锚定开跑；
+  - 🟡 **降级调整**：昨晚睡差或恢复略降，自动把强度课改为轻松跑或缩短距离；
+  - 🔴 **改休息（不补课）**：严重缺觉、HRV 骤降 + 静息心率反弹或身体不适，直接改休息并平滑调整后续安排。
+- **每次跑后拉数据复盘（决定 3 周计划要不要变更）**：跑完步同步佳明后，一键拉取最新数据，结合本趟实测配速、心率漂移、ACWR 负荷比以及跑后 24–48 小时延迟体感，动态判断未来 **3 周推荐训练计划** 是维持原节奏、小幅进阶，还是提前减量/切入无痛试跑期。
 
 ---
 
 ## 核心功能
 
-- **官方 Personal API 一键采集脚本（`fetch_garmin.py`，小白首选）**：使用佳明官方只读 **Personal API Key**（支持国际区 `connect.garmin.com` 与中国区 `connect.garmin.cn`，**无需打开浏览器控制台贴代码，也无需交出账号密码**）。自动换取 24 小时 Bearer Token、按 28 天分片拉取近 90 天跑步活动与每日恢复指标（静息心率、HRV、睡眠、身体电量、压力、VO2 Max），自动剥离所有 GPS 与位置字段，并支持 `--analyze` 一条命令直接出分析报告。
-- **纯标准库训练与恢复分析器（`analyze_runner.py`）**：支持解析 `fetch_garmin.py` / `collect_garmin.js` 导出的 JSON、佳明网页导出的活动 CSV（同时兼容英文与中文表头），以及单次跑步 TCX 文件（同样剥离 GPS）。计算 12 周周跑量/次数/最长距离/配速/心率趋势、周环比变化、ACWR（7 天 vs 28 天）、强度/心率区间分布、有氧效率（EF）趋势以及 7 天 vs 28/90 天恢复基线对比。
+- **官方 Personal API 一键采集脚本（`fetch_garmin.py`，小白首选）**：使用佳明官方只读 **Personal API Key**（支持国际区 `connect.garmin.com` 与中国区 `connect.garmin.cn`，**无需打开浏览器控制台贴代码，也无需交出账号密码**）。支持首次拉取 **1 年（365 天）** 完整底子，也支持每日晨检/跑后复盘的 **14 天极速拉取**；自动换取 24 小时 Bearer Token、按 28 天分片拉取跑步活动与每日恢复指标（静息心率、HRV、睡眠、身体电量、压力、VO2 Max），自动剥离所有 GPS 与位置字段，并支持 `--analyze` 一条命令直接出分析报告。
+- **纯标准库训练与恢复分析器（`analyze_runner.py`）**：支持解析 `fetch_garmin.py` / `collect_garmin.js` 导出的 JSON、佳明网页导出的活动 CSV（同时兼容英文与中文表头），以及单次跑步 TCX 文件（同样剥离 GPS）。计算 **1 年（12 个月）** 与 **近 90 天（12 周）** 跑量/次数/最长距离/配速/心率趋势、周环比变化、ACWR（7 天 vs 28 天）、强度/心率区间分布、有氧效率（EF）趋势以及 7 天 vs 28/90/365 天恢复基线对比。
 - **可视化报告与日历导出（`render_report.py`）**：生成不依赖外部 CDN 的单文件 HTML 可视化报告（内嵌 SVG 图表），同时可导出 `.ics` 日历文件与 `.csv` 训练课表。
 - **滚动带训工作区（`update_logs.py`）**：维护本地 `current-status.md`、`running-log.csv`（按 `activity_id` 或开始时间去重，支持原行补录 24–48 小时延迟体感而不重复累计跑量）与 `recovery-log.csv`（按佳明日期每日一行 upsert）。
 - **安全与科学执教规范**：严格区分测量数据、跑者自述与教练推测；内置红旗安全阈值（刺痛/代偿、HRV 骤降+静息心率反弹、严重睡眠不足、异常心率/胸闷头晕）；使用配速 + 心率/RPE 双锚定处方；遵守不补课与降级规则。
@@ -81,17 +92,27 @@ npx skills add deshengluo/garmin-running-coach
 1. **生成佳明官方只读 Personal API Key（约 30 秒）**：
    - 打开 [中国区 Personal API Key 设置页](https://connect.garmin.cn/app/settings/personalApiToken) 或 [国际区 Personal API Key 设置页](https://connect.garmin.com/app/settings/personalApiToken)。
    - 点击 **创建密钥（Create Key）**，选择有效期并复制密钥（仅完整显示一次）。
-2. **一条命令拉取并分析近 90 天训练与恢复数据**：
+2. **一条命令拉取并分析近 1 年（365 天）数据**（首次建档用 `--days 365`，日常晨检或跑后复盘用 `--days 14`）：
    ```bash
    export GARMIN_PERSONAL_API_KEY="粘贴你的Key"
+
+   # 首次建档：拉取近 1 年（365 天）数据 -> 生成默认 3 周推荐训练计划
    python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
      --region auto \
-     --days 90 \
+     --days 365 \
+     --workspace runner-workspace \
+     --analyze
+
+   # 每日起床晨检 / 跑后复盘：极速拉取近 14 天最新数据
+   python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
+     --region auto \
+     --days 14 \
+     --details-limit 5 \
      --workspace runner-workspace \
      --analyze
    ```
    *（零配置兜底：如不想生成 Key 或中国区 Personal API 临时波动，可在佳明网页端「活动 → 导出 CSV」下载 `Activities.csv`，再运行 `analyze_runner.py --input Activities.csv --out-json runner-workspace/analysis.json --out-md runner-workspace/analysis.md`。）*
-3. **生成可视化 HTML 报告与 ICS/CSV 课表**：
+3. **生成可视化 HTML 报告与 ICS/CSV 课表（默认 3 周滚动计划）**：
    ```bash
    python3 skills/garmin-running-coach/scripts/render_report.py \
      --analysis runner-workspace/analysis.json \
@@ -100,7 +121,16 @@ npx skills add deshengluo/garmin-running-coach
      --out-ics runner-workspace/plan.ics \
      --out-csv runner-workspace/plan.csv
    ```
-4. **（可选）初始化并更新日常带训日志**：
+4. **配置「每日起床定时晨检」与「跑后动态调课」（强烈推荐）**：
+   - **每天起床后定时任务**（可在支持的 AI 工具中通过 `/schedule`、WorkBuddy 定时任务或系统 cron 设在起床后 15–30 分钟自动执行）：
+     ```text
+     每天早上起床后执行一次晨检：使用 `garmin-running-coach` 拉取我最近 14 天的佳明数据，重点结合昨晚睡眠时长/得分、夜间 HRV 和晨起静息心率，对照 `runner-workspace/current-status.md` 中的今日课表，明确告诉我今天这堂课是照常执行、降级调整还是改休息（不补课），并更新恢复日志和近况。
+     ```
+   - **跑后拉数据决定 3 周计划要不要变更**（每次跑完同步手表后发给 AI）：
+     ```text
+     我刚跑完步并同步好佳明数据了。请用 `garmin-running-coach` 拉取我最近 14 天的数据，记录本次跑步并结合配速、心率漂移、近期负荷与我的体感，评估未来 3 周的推荐训练计划是否需要调整。
+     ```
+5. **（可选）初始化并更新日常带训日志**：
    ```bash
    python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
    python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json

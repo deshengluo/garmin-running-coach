@@ -1,5 +1,5 @@
 /**
- * Garmin Connect Read-Only 90-Day Running & Recovery Collector
+ * Garmin Connect Read-Only 1-Year (365-Day) Running & Recovery Collector
  *
  * Runs inside an already-authenticated browser session on:
  *   - https://connect.garmin.com (Global)
@@ -12,7 +12,7 @@
  *   - Gracefully handles partial endpoint failures (records in warnings[]).
  *
  * Optional config before pasting in DevTools Console:
- *   window.__GARMIN_COACH_CONFIG__ = { days: 90, download: true, fetchDetailsLimit: 25 };
+ *   window.__GARMIN_COACH_CONFIG__ = { days: 365, download: true, fetchDetailsLimit: 25 };
  */
 (async function collectGarminRunningCoach() {
   "use strict";
@@ -22,7 +22,7 @@
   }
 
   const userConfig = window.__GARMIN_COACH_CONFIG__ || {};
-  const WINDOW_DAYS = Number.isFinite(Number(userConfig.days)) ? Math.max(7, Math.min(365, Number(userConfig.days))) : 90;
+  const WINDOW_DAYS = Number.isFinite(Number(userConfig.days)) ? Math.max(7, Math.min(730, Number(userConfig.days))) : 365;
   const SHOULD_DOWNLOAD = userConfig.download !== false;
   const SHOULD_COPY = userConfig.copy !== false;
   const FETCH_DETAILS_LIMIT = Number.isFinite(Number(userConfig.fetchDetailsLimit))
@@ -200,7 +200,7 @@
   // 2. Fetch running activities over window (with client-side date enforcement & early stop)
   const rawActivities = [];
   const PAGE_SIZE = 50;
-  for (let start = 0; start < 500; start += PAGE_SIZE) {
+  for (let start = 0; start < 1000; start += PAGE_SIZE) {
     const page = await apiGet(
       `/activitylist-service/activities/search/activities?start=${start}&limit=${PAGE_SIZE}&startDate=${startDateStr}&endDate=${endDateStr}`,
       `activities_page_${start}`

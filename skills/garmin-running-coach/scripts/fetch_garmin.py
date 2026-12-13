@@ -2,8 +2,8 @@
 """
 Garmin Running Coach — Official Garmin Connect Personal API Collector (Pure Python 3 Stdlib)
 
-Fetches ~90 days of running activities and recovery telemetry using Garmin's official
-read-only Personal API Key (no browser DevTools or password required):
+Fetches up to 1 year (365 days by default) of running activities and recovery telemetry
+using Garmin's official read-only Personal API Key (no browser DevTools or password required):
   - Global: https://personal.connectapi.garmin.com
   - China:  https://personal.connectapi.garmin.cn
 
@@ -11,11 +11,15 @@ Key generation URLs (create a read-only Personal API Key in 30 seconds):
   - Global: https://connect.garmin.com/app/settings/personalApiToken
   - China:  https://connect.garmin.cn/app/settings/personalApiToken
 
+Typical usage:
+  - Onboarding (1-year baseline):  --days 365 --analyze
+  - Daily morning readiness check: --days 14  --details-limit 5 --analyze
+
 Privacy & Safety Guarantees:
   - Read-only API calls only (POST token exchange + GET data endpoints).
   - Never prints or writes your API Key or Bearer Token to files or logs.
   - Recursively strips GPS coordinates, polylines, locations, and credentials.
-  - Splits 90-day recovery queries into 28-day chunks to respect API window limits.
+  - Splits recovery queries into 28-day chunks to respect API window limits.
   - Gracefully records unavailable endpoints in warnings[] without crashing.
 """
 
@@ -318,21 +322,28 @@ class GarminPersonalApiCollector:
 
     def collect(
         self,
-        days: int = 90,
+        days: int = 365,
+        recovery_days: Optional[int] = None,
         end_date: Optional[dt.date] = None,
         details_limit: int = 25,
     ) -> Dict[str, Any]:
         self.authenticate()
-        window_days = max(7, min(365, int(days)))
+        window_days = max(7, min(730, int(days)))
+        rec_window_days = (
+            max(7, min(window_days, int(recovery_days)))
+            if recovery_days is not None
+            else window_days
+        )
         end_d = end_date or dt.date.today()
         start_d = end_d - dt.timedelta(days=window_days - 1)
+        rec_start_d = end_d - dt.timedelta(days=rec_window_days - 1)
         start_str = start_d.isoformat()
         end_str = end_d.isoformat()
 
-        # 1. Running activities (paginated, client-side window enforcement & dedup)
+        # 1. Running activities (paginated up to 1000 records, client-side window enforcement & dedup)
         raw_activities: List[Dict[str, Any]] = []
         page_size = 50
-        for start_idx in range(0, 500, page_size):
+        for start_idx in range(0, 1000, page_size):
             q = urllib.parse.urlencode(
                 {"start": start_idx, "limit": page_size, "startDate": start_str, "endDate": end_str}
             )
@@ -446,8 +457,8 @@ class GarminPersonalApiCollector:
                 if self.sleep_sec > 0:
                     time.sleep(self.sleep_sec)
 
-        # 3. Daily recovery & profile metrics (chunked in <= 28-day spans)
-        chunks = iter_date_chunks(start_d, end_d, max_days=28)
+        # 3. Daily recovery & profile metrics (chunked in <= 28-day spans; newest chunks first)
+        chunks = list(reversed(iter_date_chunks(rec_start_d, end_d, max_days=28)))
         recovery_by_date: Dict[str, Dict[str, Any]] = {}
 
         def ensure_day(d_str: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -617,20 +628,26 @@ class GarminPersonalApiCollector:
                     if row["body_battery_low"] is None and lo is not None:
                         row["body_battery_low"] = lo
 
-            # VO2 Max (latest chunk wins)
-            maxmet_resp = self._get_first_ok(
-                [f"/metrics-service/metrics/maxmet/daily/{c_start}/{c_end}"],
-                f"vo2max_{c_start}",
-            )
-            if isinstance(maxmet_resp, list):
-                for item in reversed(maxmet_resp):
-                    if not isinstance(item, dict):
-                        continue
-                    g = item.get("generic") if isinstance(item.get("generic"), dict) else item
-                    vo2 = safe_num(g.get("vo2MaxPreciseValue") or g.get("vo2MaxValue"), 1)
-                    if vo2 is not None and vo2 > 0:
-                        athlete_profile["vo2max_running"] = vo2
-                        break
+            # VO2 Max (newest chunk first, so capture the first valid value found)
+            if athlete_profile["vo2max_running"] is None:
+                maxmet_resp = self._get_first_ok(
+                    [f"/metrics-service/metrics/maxmet/daily/{c_start}/{c_end}"],
+                    f"vo2max_{c_start}",
+                )
+                if isinstance(maxmet_resp, list):
+                    for item in reversed(maxmet_resp):
+                        if not isinstance(item, dict):
+                            continue
+                        g = item.get("generic") if isinstance(item.get("generic"), dict) else item
+                        vo2 = safe_num(g.get("vo2MaxPreciseValue") or g.get("vo2MaxValue"), 1)
+                        if vo2 is not None and vo2 > 0:
+                            athlete_profile["vo2max_running"] = vo2
+                            break
+
+            # Stop gracefully if rate limited so we preserve already-collected newest recovery days
+            if any(w.endswith("RATE_LIMITED:429") for w in self.warnings[-6:]):
+                self.warnings.append(f"rate_limit_stop: stopped older recovery chunks before {c_start}")
+                break
 
             if self.sleep_sec > 0:
                 time.sleep(self.sleep_sec)
@@ -676,7 +693,7 @@ def resolve_api_key(args: argparse.Namespace) -> str:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Fetch ~90 days of Garmin Connect running & recovery data via official Personal API Key."
+        description="Fetch up to 1 year (default 365 days) of Garmin Connect running & recovery data via official Personal API Key."
     )
     parser.add_argument(
         "--region",
@@ -684,7 +701,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Garmin Connect region: auto (try global then cn), global (.com), or cn (.cn)",
     )
-    parser.add_argument("--days", type=int, default=90, help="Lookback window in days (default: 90)")
+    parser.add_argument("--days", type=int, default=365, help="Activity lookback window in days (default: 365; use 14 for daily check-ins)")
+    parser.add_argument(
+        "--recovery-days",
+        type=int,
+        help="Optional recovery lookback window in days (default: same as --days)",
+    )
     parser.add_argument("--end-date", help="Optional end date YYYY-MM-DD (default: today)")
     parser.add_argument(
         "--details-limit",
@@ -727,7 +749,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     collector = GarminPersonalApiCollector(api_key=api_key, region=args.region)
     try:
-        payload = collector.collect(days=args.days, end_date=end_d, details_limit=args.details_limit)
+        payload = collector.collect(
+            days=args.days,
+            recovery_days=args.recovery_days,
+            end_date=end_d,
+            details_limit=args.details_limit,
+        )
     except Exception as exc:
         print(f"Error: {redact_secrets(str(exc), [api_key])}", file=sys.stderr)
         return 1

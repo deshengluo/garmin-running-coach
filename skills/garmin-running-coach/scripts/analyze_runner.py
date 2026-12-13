@@ -788,6 +788,76 @@ def compute_weekly_series(
     return buckets
 
 
+def compute_monthly_series(
+    activities: List[Dict[str, Any]], as_of: dt.date, months: int = 12
+) -> List[Dict[str, Any]]:
+    # Build chronological list of last `months` YYYY-MM buckets ending at as_of's month
+    ym_list: List[Tuple[int, int]] = []
+    y, m = as_of.year, as_of.month
+    for _ in range(months):
+        ym_list.append((y, m))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    ym_list.reverse()
+
+    buckets: List[Dict[str, Any]] = []
+    bucket_map: Dict[str, Dict[str, Any]] = {}
+    for yr, mo in ym_list:
+        key = f"{yr:04d}-{mo:02d}"
+        entry = {
+            "month": key,
+            "runs": 0,
+            "distance_km": 0.0,
+            "duration_hours": 0.0,
+            "longest_run_km": 0.0,
+            "avg_pace_sec_per_km": None,
+            "avg_hr": None,
+            "_dur_with_dist_sec": 0.0,
+            "_dist_with_dur_km": 0.0,
+            "_hr_sum": 0.0,
+            "_hr_dur": 0.0,
+        }
+        buckets.append(entry)
+        bucket_map[key] = entry
+
+    for act in activities:
+        d = parse_date_str(act.get("date"))
+        if not d or d > as_of:
+            continue
+        b = bucket_map.get(f"{d.year:04d}-{d.month:02d}")
+        if not b:
+            continue
+        b["runs"] += 1
+        dist_km = act.get("distance_km") or 0.0
+        dur_sec = act.get("duration_sec") or 0.0
+        b["distance_km"] += dist_km
+        b["duration_hours"] += dur_sec / 3600.0
+        if dist_km > b["longest_run_km"]:
+            b["longest_run_km"] = dist_km
+        if dist_km > 0 and dur_sec > 0:
+            b["_dist_with_dur_km"] += dist_km
+            b["_dur_with_dist_sec"] += dur_sec
+        if act.get("avg_hr") and dur_sec > 0:
+            b["_hr_sum"] += act["avg_hr"] * dur_sec
+            b["_hr_dur"] += dur_sec
+
+    for b in buckets:
+        b["distance_km"] = round(b["distance_km"], 2)
+        b["duration_hours"] = round(b["duration_hours"], 2)
+        b["longest_run_km"] = round(b["longest_run_km"], 2)
+        if b["_dist_with_dur_km"] > 0 and b["_dur_with_dist_sec"] > 0:
+            b["avg_pace_sec_per_km"] = round(b["_dur_with_dist_sec"] / b["_dist_with_dur_km"], 1)
+        if b["_hr_dur"] > 0:
+            b["avg_hr"] = round(b["_hr_sum"] / b["_hr_dur"], 0)
+        for k in list(b.keys()):
+            if k.startswith("_"):
+                del b[k]
+
+    return buckets
+
+
 def compute_acwr(activities: List[Dict[str, Any]], as_of: dt.date) -> Dict[str, Any]:
     start_7d = as_of - dt.timedelta(days=6)
     prev_7d_start = as_of - dt.timedelta(days=13)
@@ -985,11 +1055,12 @@ def compute_recovery_baselines(recovery: List[Dict[str, Any]], as_of: dt.date) -
     start_7d = as_of - dt.timedelta(days=6)
     start_28d = as_of - dt.timedelta(days=27)
     start_90d = as_of - dt.timedelta(days=89)
+    start_365d = as_of - dt.timedelta(days=364)
 
     filtered = [
         (d, row)
         for row in recovery
-        if (d := parse_date_str(row.get("date"))) is not None and start_90d <= d <= as_of
+        if (d := parse_date_str(row.get("date"))) is not None and start_365d <= d <= as_of
     ]
     filtered.sort(key=lambda item: item[0])
 
@@ -1000,7 +1071,8 @@ def compute_recovery_baselines(recovery: List[Dict[str, Any]], as_of: dt.date) -
             row[key] for d, row in filtered if start_28d <= d < start_7d and row.get(key) is not None
         ]
         vals_28d = [row[key] for d, row in filtered if d >= start_28d and row.get(key) is not None]
-        vals_90d = [row[key] for _, row in filtered if row.get(key) is not None]
+        vals_90d = [row[key] for d, row in filtered if d >= start_90d and row.get(key) is not None]
+        vals_365d = [row[key] for _, row in filtered if row.get(key) is not None]
         latest_pair = next(
             ((d.isoformat(), row[key]) for d, row in reversed(filtered) if row.get(key) is not None),
             (None, None),
@@ -1010,6 +1082,7 @@ def compute_recovery_baselines(recovery: List[Dict[str, Any]], as_of: dt.date) -
         avg_prior_21d = round(sum(vals_prior_21d) / len(vals_prior_21d), decimals) if vals_prior_21d else None
         avg_28d = round(sum(vals_28d) / len(vals_28d), decimals) if vals_28d else None
         avg_90d = round(sum(vals_90d) / len(vals_90d), decimals) if vals_90d else None
+        avg_365d = round(sum(vals_365d) / len(vals_365d), decimals) if vals_365d else None
 
         delta_28d = round(avg_7d - avg_28d, decimals) if avg_7d is not None and avg_28d is not None else None
         delta_28d_pct = (
@@ -1039,6 +1112,8 @@ def compute_recovery_baselines(recovery: List[Dict[str, Any]], as_of: dt.date) -
             "n_28d": len(vals_28d),
             "avg_90d": avg_90d,
             "n_90d": len(vals_90d),
+            "avg_365d": avg_365d,
+            "n_365d": len(vals_365d),
             "delta_7d_vs_prior_21d": delta_prior_21d,
             "delta_7d_vs_prior_21d_pct": delta_prior_21d_pct,
             "delta_7d_vs_28d": delta_28d,
@@ -1153,31 +1228,48 @@ def build_analysis(
     else:
         as_of = dt.date.today()
 
-    window_start = as_of - dt.timedelta(days=89)
+    window_start_90d = as_of - dt.timedelta(days=89)
+    window_start_365d = as_of - dt.timedelta(days=364)
     in_window_acts = [
         a for a in activities if (d := parse_date_str(a.get("date"))) is not None and d <= as_of
     ]
     acts_90d = [
-        a for a in in_window_acts if (d := parse_date_str(a.get("date"))) is not None and d >= window_start
+        a for a in in_window_acts if (d := parse_date_str(a.get("date"))) is not None and d >= window_start_90d
+    ]
+    acts_365d = [
+        a for a in in_window_acts if (d := parse_date_str(a.get("date"))) is not None and d >= window_start_365d
     ]
 
-    total_dist = round(sum(a.get("distance_km") or 0.0 for a in acts_90d), 2)
-    total_dur_sec = sum(a.get("duration_sec") or 0.0 for a in acts_90d)
-    total_dur_hrs = round(total_dur_sec / 3600.0, 2)
-    longest_km = round(max((a.get("distance_km") or 0.0 for a in acts_90d), default=0.0), 2)
-    avg_pace = round(total_dur_sec / total_dist, 1) if total_dist > 0 and total_dur_sec > 0 else None
-
-    hr_acts = [a for a in acts_90d if a.get("avg_hr") and (a.get("duration_sec") or 0) > 0]
-    avg_hr = (
-        round(
-            sum(a["avg_hr"] * a["duration_sec"] for a in hr_acts)
-            / sum(a["duration_sec"] for a in hr_acts),
-            0,
+    def _summarize_runs(run_list: List[Dict[str, Any]]) -> Dict[str, Any]:
+        tot_dist = round(sum(a.get("distance_km") or 0.0 for a in run_list), 2)
+        tot_dur_sec = sum(a.get("duration_sec") or 0.0 for a in run_list)
+        tot_dur_hrs = round(tot_dur_sec / 3600.0, 2)
+        longest = round(max((a.get("distance_km") or 0.0 for a in run_list), default=0.0), 2)
+        pace = round(tot_dur_sec / tot_dist, 1) if tot_dist > 0 and tot_dur_sec > 0 else None
+        hr_list = [a for a in run_list if a.get("avg_hr") and (a.get("duration_sec") or 0) > 0]
+        hr_avg = (
+            round(
+                sum(a["avg_hr"] * a["duration_sec"] for a in hr_list)
+                / sum(a["duration_sec"] for a in hr_list),
+                0,
+            )
+            if hr_list
+            else None
         )
-        if hr_acts
-        else None
-    )
+        return {
+            "total_runs": len(run_list),
+            "total_distance_km": tot_dist,
+            "total_duration_hours": tot_dur_hrs,
+            "longest_run_km": longest,
+            "avg_pace_sec_per_km": pace,
+            "avg_hr": hr_avg,
+        }
 
+    summary_90d = _summarize_runs(acts_90d)
+    summary_365d = _summarize_runs(acts_365d)
+    summary_365d["avg_monthly_distance_km"] = round(summary_365d["total_distance_km"] / 12.0, 1)
+
+    monthly = compute_monthly_series(in_window_acts, as_of=as_of, months=12)
     weekly = compute_weekly_series(in_window_acts, as_of=as_of, weeks=weeks)
     acwr = compute_acwr(in_window_acts, as_of=as_of)
     intensity = compute_intensity_distribution(in_window_acts, as_of=as_of, profile=profile, max_hr_override=max_hr_override)
@@ -1186,7 +1278,7 @@ def build_analysis(
     safety_flags = evaluate_safety_flags(acwr, rec_summary, intensity)
 
     recent_runs = []
-    for a in acts_90d[-15:]:
+    for a in acts_365d[-15:]:
         entry = {k: v for k, v in a.items() if k != "laps"}
         if include_laps:
             entry["laps"] = a.get("laps", [])
@@ -1195,16 +1287,17 @@ def build_analysis(
     recent_recovery = [
         row
         for row in recovery
-        if (d := parse_date_str(row.get("date"))) is not None and window_start <= d <= as_of
+        if (d := parse_date_str(row.get("date"))) is not None and window_start_365d <= d <= as_of
     ][-30:]
 
     return strip_sensitive_fields(
         {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
             "source": source,
             "as_of_date": as_of.isoformat(),
-            "date_range_90d": {"start": window_start.isoformat(), "end": as_of.isoformat()},
+            "date_range_365d": {"start": window_start_365d.isoformat(), "end": as_of.isoformat()},
+            "date_range_90d": {"start": window_start_90d.isoformat(), "end": as_of.isoformat()},
             "warnings": warnings,
             "athlete_profile": {
                 "vo2max_running": profile.get("vo2max_running"),
@@ -1215,17 +1308,12 @@ def build_analysis(
                 "chronic_load": profile.get("chronic_load"),
                 "load_ratio": profile.get("load_ratio"),
             },
-            "summary_90d": {
-                "total_runs": len(acts_90d),
-                "total_distance_km": total_dist,
-                "total_duration_hours": total_dur_hrs,
-                "longest_run_km": longest_km,
-                "avg_pace_sec_per_km": avg_pace,
-                "avg_hr": avg_hr,
-            },
+            "summary_365d": summary_365d,
+            "summary_90d": summary_90d,
             "acwr": acwr,
             "intensity_distribution": intensity,
             "aerobic_efficiency": ef_trend,
+            "monthly_breakdown": monthly,
             "weekly_breakdown": weekly,
             "recovery_summary": rec_summary,
             "recent_recovery": recent_recovery,
@@ -1236,6 +1324,7 @@ def build_analysis(
 
 
 def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False) -> str:
+    s365 = analysis.get("summary_365d") or {}
     s90 = analysis["summary_90d"]
     acwr = analysis["acwr"]
     inten = analysis["intensity_distribution"]
@@ -1244,17 +1333,28 @@ def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False
     rec = analysis["recovery_summary"]
     flags = analysis["safety_flags"]
 
+    dr_365 = analysis.get("date_range_365d") or analysis["date_range_90d"]
     lines: List[str] = [
-        f"# Garmin Running Analysis ({analysis['date_range_90d']['start']} to {analysis['as_of_date']})",
+        f"# Garmin Running Analysis ({dr_365['start']} to {analysis['as_of_date']})",
         "",
         f"- **Source**: {analysis['source']}",
-        f"- **90-Day Totals**: {s90['total_runs']} runs | {fmt_num(s90['total_distance_km'], 2, ' km')} | {fmt_num(s90['total_duration_hours'], 2, ' h')} | Longest {fmt_num(s90['longest_run_km'], 2, ' km')} | Avg Pace {format_pace(s90['avg_pace_sec_per_km'])} | Avg HR {fmt_num(s90['avg_hr'], 0, ' bpm')}",
-        f"- **Profile**: VO2 Max {fmt_num(prof.get('vo2max_running'), 1)} | LTHR {fmt_num(prof.get('lactate_threshold_hr'), 0, ' bpm')} | LT Pace {format_pace(prof.get('lactate_threshold_pace_sec_per_km'))} | Status {prof.get('training_status') or '—'}",
-        f"- **ACWR (7d vs 28d)**: Distance {fmt_num(acwr['acwr_distance'], 2)} ({fmt_num(acwr['acute_distance_km_7d'], 1, ' km')} vs {fmt_num(acwr['chronic_distance_weekly_avg_28d_km'], 1, ' km/wk')}) | Duration {fmt_num(acwr['acwr_duration'], 2)}",
-        f"- **Intensity ({inten['source']})**: Easy {fmt_num(inten['easy_pct'], 1, '%')} | Moderate {fmt_num(inten['moderate_pct'], 1, '%')} | Hard {fmt_num(inten['hard_pct'], 1, '%')}",
-        f"- **Aerobic Efficiency (EF)**: Recent 28d {fmt_num(ef['recent_28d_ef_avg'], 3)} vs Prior {fmt_num(ef['prior_62d_ef_avg'], 3)} (Delta {fmt_num(ef['ef_delta_pct'], 1, '%')})",
-        "",
     ]
+    if s365:
+        lines.append(
+            f"- **1-Year (365d) Totals**: {s365['total_runs']} runs | {fmt_num(s365['total_distance_km'], 2, ' km')} "
+            f"(~{fmt_num(s365.get('avg_monthly_distance_km'), 1, ' km/mo')}) | {fmt_num(s365['total_duration_hours'], 2, ' h')} | "
+            f"Longest {fmt_num(s365['longest_run_km'], 2, ' km')} | Avg Pace {format_pace(s365['avg_pace_sec_per_km'])} | Avg HR {fmt_num(s365['avg_hr'], 0, ' bpm')}"
+        )
+    lines.extend(
+        [
+            f"- **Recent 90-Day Totals**: {s90['total_runs']} runs | {fmt_num(s90['total_distance_km'], 2, ' km')} | {fmt_num(s90['total_duration_hours'], 2, ' h')} | Longest {fmt_num(s90['longest_run_km'], 2, ' km')} | Avg Pace {format_pace(s90['avg_pace_sec_per_km'])} | Avg HR {fmt_num(s90['avg_hr'], 0, ' bpm')}",
+            f"- **Profile**: VO2 Max {fmt_num(prof.get('vo2max_running'), 1)} | LTHR {fmt_num(prof.get('lactate_threshold_hr'), 0, ' bpm')} | LT Pace {format_pace(prof.get('lactate_threshold_pace_sec_per_km'))} | Status {prof.get('training_status') or '—'}",
+            f"- **ACWR (7d vs 28d)**: Distance {fmt_num(acwr['acwr_distance'], 2)} ({fmt_num(acwr['acute_distance_km_7d'], 1, ' km')} vs {fmt_num(acwr['chronic_distance_weekly_avg_28d_km'], 1, ' km/wk')}) | Duration {fmt_num(acwr['acwr_duration'], 2)}",
+            f"- **Intensity ({inten['source']})**: Easy {fmt_num(inten['easy_pct'], 1, '%')} | Moderate {fmt_num(inten['moderate_pct'], 1, '%')} | Hard {fmt_num(inten['hard_pct'], 1, '%')}",
+            f"- **Aerobic Efficiency (EF)**: Recent 28d {fmt_num(ef['recent_28d_ef_avg'], 3)} vs Prior {fmt_num(ef['prior_62d_ef_avg'], 3)} (Delta {fmt_num(ef['ef_delta_pct'], 1, '%')})",
+            "",
+        ]
+    )
 
     if flags:
         lines.append("## Safety Flags")
@@ -1266,6 +1366,19 @@ def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False
         lines.append("## Data Warnings")
         for w in analysis["warnings"]:
             lines.append(f"- {w}")
+        lines.append("")
+
+    monthly_rows = analysis.get("monthly_breakdown") or []
+    if any(m.get("runs", 0) > 0 for m in monthly_rows):
+        lines.append("## 12-Month Volume History")
+        lines.append("| Month | Runs | Distance (km) | Duration (h) | Longest (km) | Avg Pace | Avg HR |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for m in monthly_rows:
+            lines.append(
+                f"| {m['month']} | {m['runs']} | {m['distance_km']:.2f} | "
+                f"{m['duration_hours']:.2f} | {m['longest_run_km']:.2f} | "
+                f"{format_pace(m['avg_pace_sec_per_km'])} | {fmt_num(m['avg_hr'], 0)} |"
+            )
         lines.append("")
 
     lines.append("## Weekly Breakdown")
@@ -1281,9 +1394,9 @@ def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False
         )
     lines.append("")
 
-    lines.append("## Recovery Baselines (7d vs 28d / 90d)")
-    lines.append("| Metric | Latest | 7d Avg | 28d Avg | 90d Avg | 7d vs 28d |")
-    lines.append("| :--- | ---: | ---: | ---: | ---: | ---: |")
+    lines.append("## Recovery Baselines (7d vs 28d / 90d / 365d)")
+    lines.append("| Metric | Latest | 7d Avg | 28d Avg | 90d Avg | 365d Avg | 7d vs 28d |")
+    lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
     rec_labels = (
         ("resting_hr", "Resting HR (bpm)", 1),
         ("hrv_overnight_ms", "Overnight HRV (ms)", 1),
@@ -1302,7 +1415,8 @@ def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False
         )
         lines.append(
             f"| {label} | {fmt_num(r['latest'], dec)} | {fmt_num(r['avg_7d'], dec)} | "
-            f"{fmt_num(r['avg_28d'], dec)} | {fmt_num(r['avg_90d'], dec)} | {delta} |"
+            f"{fmt_num(r['avg_28d'], dec)} | {fmt_num(r['avg_90d'], dec)} | "
+            f"{fmt_num(r.get('avg_365d'), dec)} | {delta} |"
         )
     lines.append("")
 

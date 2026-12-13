@@ -276,6 +276,7 @@ def render_html_report(analysis: Optional[Dict[str, Any]], plan: Optional[Dict[s
         )
 
     if analysis:
+        s365 = analysis.get("summary_365d") or {}
         s90 = analysis.get("summary_90d") or {}
         acwr = analysis.get("acwr") or {}
         ef = analysis.get("aerobic_efficiency") or {}
@@ -285,6 +286,7 @@ def render_html_report(analysis: Optional[Dict[str, Any]], plan: Optional[Dict[s
         slp = rec.get("sleep_hours") or {}
         prof = analysis.get("athlete_profile") or {}
         flags = analysis.get("safety_flags") or []
+        dr = analysis.get("date_range_365d") or analysis.get("date_range_90d") or {}
 
         flag_html = ""
         if flags:
@@ -294,12 +296,21 @@ def render_html_report(analysis: Optional[Dict[str, Any]], plan: Optional[Dict[s
             )
             flag_html = f'<div class="alert"><h3>Active Safety Flags</h3><ul>{items}</ul></div>'
 
+        kpi_1y = ""
+        if s365:
+            kpi_1y = (
+                f'<div class="kpi"><div class="kpi-label">1-Year Volume</div>'
+                f'<div class="kpi-val">{fmt_num(s365.get("total_distance_km"), 1, " km")}</div>'
+                f'<div class="kpi-sub">{esc(s365.get("total_runs"))} runs &bull; Longest {fmt_num(s365.get("longest_run_km"), 1, " km")}</div></div>'
+            )
+
         sections.append(
             f"""
             <section class="card">
-              <span class="eyebrow">90-DAY TELEMETRY ({esc(analysis.get("date_range_90d", {}).get("start"))} to {esc(analysis.get("as_of_date"))})</span>
+              <span class="eyebrow">TELEMETRY WINDOW ({esc(dr.get("start"))} to {esc(analysis.get("as_of_date"))})</span>
               <h2>Fitness & Readiness Snapshot</h2>
               <div class="kpi-grid">
+                {kpi_1y}
                 <div class="kpi"><div class="kpi-label">90d Volume</div><div class="kpi-val">{fmt_num(s90.get("total_distance_km"), 1, " km")}</div><div class="kpi-sub">{esc(s90.get("total_runs"))} runs &bull; Longest {fmt_num(s90.get("longest_run_km"), 1, " km")}</div></div>
                 <div class="kpi"><div class="kpi-label">Avg Pace / HR</div><div class="kpi-val">{esc(format_pace(s90.get("avg_pace_sec_per_km")))}</div><div class="kpi-sub">Avg HR {fmt_num(s90.get("avg_hr"), 0, " bpm")} &bull; VO2 Max {fmt_num(prof.get("vo2max_running"), 1)}</div></div>
                 <div class="kpi"><div class="kpi-label">ACWR (7d / 28d)</div><div class="kpi-val">{fmt_num(acwr.get("acwr_distance"), 2)}</div><div class="kpi-sub">7d: {fmt_num(acwr.get("acute_distance_km_7d"), 1, " km")} vs {fmt_num(acwr.get("chronic_distance_weekly_avg_28d_km"), 1, " km/wk")}</div></div>

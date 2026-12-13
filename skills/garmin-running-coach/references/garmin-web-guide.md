@@ -1,6 +1,6 @@
 # Garmin Connect Data Collection Guide (Beginner-Friendly)
 
-This guide covers how to safely fetch ~90 days of running and recovery telemetry from Garmin Connect (`connect.garmin.com` or `connect.garmin.cn`), ordered from **easiest** to **advanced**.
+This guide covers how to safely fetch **up to 1 year (365 days)** of running and recovery telemetry (or a fast **14-day** slice for daily morning check-ins and post-run reviews) from Garmin Connect (`connect.garmin.com` or `connect.garmin.cn`), ordered from **easiest** to **advanced**.
 
 ---
 
@@ -22,19 +22,30 @@ Run `scripts/fetch_garmin.py` (pure Python 3 stdlib, zero pip packages):
 
 ```bash
 export GARMIN_PERSONAL_API_KEY="paste-your-key-here"
+
+# 1) Initial onboarding: pull 1 year (365 days) of running & recovery history
 python3 scripts/fetch_garmin.py \
   --region auto \
-  --days 90 \
+  --days 365 \
+  --workspace runner-workspace \
+  --analyze
+
+# 2) Fast daily morning check-in or post-run re-check: pull last 14 days
+python3 scripts/fetch_garmin.py \
+  --region auto \
+  --days 14 \
+  --details-limit 5 \
   --workspace runner-workspace \
   --analyze
 ```
 
 - Use `--region cn` for Mainland China (`personal.connectapi.garmin.cn`) or `--region global` for Global (`personal.connectapi.garmin.com`). `--region auto` tries Global first, then China.
+- Pass `--recovery-days 90` if you want 365 days of running history paired with a faster 90-day recovery window.
 - Alternatively pass `--api-key-file /path/to/secret-file` (recommended when an AI agent receives the key via a private secret prompt) or omit both to enter the key interactively with hidden input.
 - What `fetch_garmin.py` does automatically:
   1. Exchanges your Personal API Key via `POST /personalapitoken-service/personal-api/personal-api-key/token` for a 24-hour Bearer token (handles Garmin's raw JWT text response as well as JSON fallback).
-  2. Fetches running activities over the last 90 days, deduplicates them, filters out non-running sports, and strips all GPS coordinates / polylines / locations.
-  3. Splits daily recovery queries (Daily Summaries / RHR, HRV, Sleep, Stress, Body Battery, VO2 Max) into **28-day chunks** to respect Personal API date-range caps.
+  2. Fetches running activities over the selected window (default 365 days), deduplicates them, filters out non-running sports, and strips all GPS coordinates / polylines / locations.
+  3. Splits daily recovery queries (Daily Summaries / RHR, HRV, Sleep, Stress, Body Battery, VO2 Max) into **28-day chunks** (newest chunks first, gracefully stopping if rate-limited) to respect Personal API date-range caps.
   4. Saves sanitized JSON to `runner-workspace/garmin-export.json` and (with `--analyze`) immediately runs `analyze_runner.py` to output `runner-workspace/analysis.json` and `runner-workspace/analysis.md`.
 
 ### Known Personal API Limitations

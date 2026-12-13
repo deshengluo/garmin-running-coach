@@ -2,16 +2,24 @@
 
 [中文说明 (README_CN.md)](./README_CN.md)
 
-An open-source [Agent Skills](https://agentskills.io) package that turns your AI coding/assistant agent (Antigravity, Claude Code, Codex, etc.) into a structured, safety-first **Garmin Connect Running Coach**.
+An open-source [Agent Skills](https://agentskills.io) package that turns your AI coding/assistant agent (Antigravity, Claude Code, Codex, WorkBuddy, etc.) into an **adaptive, safety-first Garmin Connect Running Coach**.
 
-It helps runners analyze the last ~90 days of Garmin Connect training and recovery metrics, generate periodized 4–12 week plans, export self-contained visual HTML reports and ICS/CSV schedules, and run an ongoing daily coaching log — **with zero external Python dependencies and zero GPS/credential leakage**.
+Unlike static 16-week PDF templates, **the core strength of this skill is flexible, data-driven plan adaptation**: it reads **1 year (365 days)** of your Garmin history to understand your real aerobic base, prescribes a **rolling 3-week recommended plan** by default, and continuously adjusts **today's session** (from last night's sleep/HRV/RHR via a daily morning scheduled task) and **upcoming weeks** (from freshly synced post-run telemetry) — **with zero external Python dependencies and zero GPS/credential leakage**.
+
+---
+
+## What Makes This Skill Special: Flexible Data-Driven Adaptation
+
+- **1-Year Baseline -> Rolling 3-Week Plan**: Analyzes up to **365 days** of running history (12-month continuity, seasonal trends, longest run, 365d/90d/28d recovery baselines) and defaults to a **3-week recommended schedule** rather than locking you into rigid far-future workouts.
+- **Daily Morning Readiness Check (Ideal as a Scheduled Task)**: Set up a daily scheduled task 15–30 minutes after waking up (once your watch syncs last night's sleep). The agent pulls the latest 14 days of Garmin data, evaluates **last night's sleep, overnight HRV, and morning resting HR**, and tells you clearly whether today's session should **Proceed (Green)**, **Downgrade to Easy / Shorter (Amber)**, or **Switch to Rest with No Makeup Run (Red)**.
+- **Post-Run Sync -> Dynamic 3-Week Plan Updates**: After every run, pull freshly synced data to check pace/HR decoupling, ACWR, and 24–48h delayed soreness — deciding automatically whether the **remaining 3-week plan** stays on track, progresses smoothly, or shifts into a recovery/cutback week.
 
 ---
 
 ## Features
 
-- **Official Garmin Personal API Collector (`fetch_garmin.py`) — Recommended & Beginner-Friendly**: Uses Garmin's official read-only **Personal API Key** (`connect.garmin.com` / `connect.garmin.cn`, no DevTools or password needed). Automatically exchanges the key for a 24h Bearer token, chunks 90-day health queries into 28-day spans (activities, RHR, HRV, sleep, body battery, stress, VO2 max), strips all GPS/location fields, and optionally runs quantitative analysis in one command (`--analyze`).
-- **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `fetch_garmin.py` / `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes 12-week volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d recovery baselines.
+- **Official Garmin Personal API Collector (`fetch_garmin.py`) — Recommended & Beginner-Friendly**: Uses Garmin's official read-only **Personal API Key** (`connect.garmin.com` / `connect.garmin.cn`, no DevTools or password needed). Pulls up to **1 year (365 days)** for onboarding — or a fast **14-day** slice for daily morning check-ins and post-run reviews — auto-exchanges the key for a 24h Bearer token, chunks recovery queries into 28-day spans (activities, RHR, HRV, sleep, body battery, stress, VO2 max), strips all GPS/location fields, and optionally runs quantitative analysis in one command (`--analyze`).
+- **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `fetch_garmin.py` / `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes **1-year (12-month)** and **90-day (12-week)** volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d/365d recovery baselines.
 - **Visual Report & Calendar Exporter (`render_report.py`)**: Produces a self-contained single-file HTML assessment & training report (inline SVG charts, no CDN) plus `.ics` calendar and `.csv` schedule exports.
 - **Rolling Coaching Workspace (`update_logs.py`)**: Maintains local `current-status.md`, `running-log.csv` (deduplicated, with in-place 24–48h delayed feedback updates so mileage is never double-counted), and `recovery-log.csv` (one row per date).
 - **Safety-First Coaching Playbook**: Enforces measured vs. self-reported vs. inferred fact layering, red-flag safety gates (sharp/localized pain, HRV drop + RHR rebound, severe sleep deficit, abnormal HR/symptoms), dual-anchor prescriptions (pace + HR/RPE), and no-makeup-run downgrade rules.
@@ -81,17 +89,27 @@ Please install the `garmin-running-coach` skill from https://github.com/deshengl
 1. **Create a read-only Garmin Personal API Key (~30 seconds)**:
    - Open [Global Personal API Key Settings](https://connect.garmin.com/app/settings/personalApiToken) or [China Personal API Key Settings](https://connect.garmin.cn/app/settings/personalApiToken).
    - Click **Create Key**, choose an expiration period, and copy the key (shown once).
-2. **Fetch & analyze your last 90 days in one command**:
+2. **Fetch & analyze 1 year (365 days) of data in one command** (for onboarding; use `--days 14` for fast daily check-ins or post-run updates):
    ```bash
    export GARMIN_PERSONAL_API_KEY="paste-your-key-here"
+
+   # Initial 1-year onboarding -> build your rolling 3-week recommended plan
    python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
      --region auto \
-     --days 90 \
+     --days 365 \
+     --workspace runner-workspace \
+     --analyze
+
+   # Fast daily morning sleep check or post-run re-check (last 14 days)
+   python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
+     --region auto \
+     --days 14 \
+     --details-limit 5 \
      --workspace runner-workspace \
      --analyze
    ```
    *(Zero-setup fallback: if you prefer not to create a key, export `Activities.csv` from Garmin Connect Web and run `analyze_runner.py --input Activities.csv --out-json runner-workspace/analysis.json --out-md runner-workspace/analysis.md`.)*
-3. **Render HTML report, ICS calendar, and CSV schedule**:
+3. **Render HTML report, ICS calendar, and CSV schedule (default: 3-week rolling plan)**:
    ```bash
    python3 skills/garmin-running-coach/scripts/render_report.py \
      --analysis runner-workspace/analysis.json \
@@ -100,7 +118,16 @@ Please install the `garmin-running-coach` skill from https://github.com/deshengl
      --out-ics runner-workspace/plan.ics \
      --out-csv runner-workspace/plan.csv
    ```
-4. **Initialize & update your ongoing coaching workspace**:
+4. **Set up Daily Morning Scheduled Check-In & Post-Run Re-Evaluation (Recommended)**:
+   - **Daily Morning Scheduled Task** (e.g., 15–30 min after waking up, via `/schedule`, WorkBuddy scheduled tasks, or cron):
+     ```text
+     Run my daily morning running check-in using `garmin-running-coach`: pull my latest 14 days of Garmin data, review last night's sleep, overnight HRV, and morning RHR against today's session in `runner-workspace/current-status.md`, tell me clearly whether to proceed, downgrade, or switch to rest (no makeup run), and update my recovery log and current status.
+     ```
+   - **Post-Run Plan Check**: After finishing a run and syncing your watch, ask your agent:
+     ```text
+     I just finished and synced my run. Pull my latest 14 days of Garmin data with `garmin-running-coach`, log the run, check execution & fatigue, and tell me whether my upcoming 3-week training plan needs any adjustments.
+     ```
+5. **Initialize & update your ongoing coaching workspace**:
    ```bash
    python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
    python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json
