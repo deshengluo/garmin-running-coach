@@ -27,28 +27,27 @@
 
 #### 1) 一行远程脚本安装（macOS / Linux）
 
-默认同时安装到 Antigravity、Claude Code、Codex 和 WorkBuddy 的全局技能目录：
+在你的目标项目根目录运行，默认安装到**当前项目目录**（同时适配 Antigravity、Claude Code、Codex 和 WorkBuddy）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach
 ```
 
-也可以按需指定单个 Agent 或项目级目录：
+也可以按需指定单个 Agent 或改为全局安装：
 
 ```bash
-# 仅安装到指定 Agent 的全局目录（antigravity | claude | codex | workbuddy | all）
-curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope global
+# 仅安装到当前项目的指定 Agent 目录（antigravity | claude | codex | workbuddy | all）
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity
 
-# 仅安装到当前项目目录
-curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope project --project-dir "$(pwd)"
+# 可选：安装到全局技能目录（跨所有项目生效）
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --scope global
 ```
 
 #### 2) 克隆仓库后运行 `./install.sh`（或使用 `npx skills`）
 
 ```bash
 git clone https://github.com/deshengluo/garmin-running-coach.git
-cd garmin-running-coach
-./install.sh --target all --scope global
+./garmin-running-coach/install.sh --project-dir /path/to/your-project
 ```
 
 如果你使用通用 Agent Skills CLI，也可以一行安装：
@@ -59,19 +58,19 @@ npx skills add deshengluo/garmin-running-coach
 
 #### 脚本默认安装路径
 
-- **Antigravity**：`~/.gemini/config/skills/garmin-running-coach`（全局）或 `<项目>/.agents/skills/garmin-running-coach`（项目级）
-- **Claude Code**：`~/.claude/skills/garmin-running-coach`（全局）或 `<项目>/.claude/skills/garmin-running-coach`（项目级）
-- **Codex**：`~/.codex/skills/garmin-running-coach`（全局）或 `<项目>/.codex/skills/garmin-running-coach`（项目级）
-- **WorkBuddy**：`~/.workbuddy/skills/garmin-running-coach`（全局）或 `<项目>/.workbuddy/skills/garmin-running-coach`（项目级）
+- **Antigravity**：`<项目>/.agents/skills/garmin-running-coach`（默认）或 `~/.gemini/config/skills/garmin-running-coach`（`--scope global`）
+- **Claude Code**：`<项目>/.claude/skills/garmin-running-coach`（默认）或 `~/.claude/skills/garmin-running-coach`（`--scope global`）
+- **Codex**：`<项目>/.codex/skills/garmin-running-coach`（默认）或 `~/.codex/skills/garmin-running-coach`（`--scope global`）
+- **WorkBuddy**：`<项目>/.workbuddy/skills/garmin-running-coach`（默认）或 `~/.workbuddy/skills/garmin-running-coach`（`--scope global`）
 
 ### 方式二：使用提示词让 AI 自动安装
 
-直接复制下面这段提示词，发送给你的 AI 助手（Antigravity、Claude Code、Codex 等）即可完成安装与自检：
+直接复制下面这段提示词，发送给你的 AI 助手（Antigravity、Claude Code、Codex、WorkBuddy 等）即可完成安装与自检：
 
 ```text
-请帮我从 https://github.com/deshengluo/garmin-running-coach 安装 `garmin-running-coach` 这个 skill（默认安装到当前 AI 工具的全局 skills 目录；如果我指定了当前项目，就安装到项目级 skills 目录）：
-1. 拉取该仓库（或执行其中的 `install.sh` 脚本），将 `skills/garmin-running-coach` 安装到对应的技能目录（例如 Antigravity 的 `~/.gemini/config/skills/garmin-running-coach`、Claude Code 的 `~/.claude/skills/garmin-running-coach` 或 Codex 的 `~/.codex/skills/garmin-running-coach`）。
-2. 检查安装目录下是否存在 `SKILL.md` 和 `scripts/analyze_runner.py`，并运行 `python3 <安装路径>/scripts/analyze_runner.py --help` 确认零依赖可正常执行。
+请帮我从 https://github.com/deshengluo/garmin-running-coach 安装 `garmin-running-coach` 这个 skill（默认安装到当前项目目录下的 skills 目录；只有我明确要求全局安装时才装到用户全局目录）：
+1. 拉取该仓库（或执行其中的 `install.sh` 脚本），将 `skills/garmin-running-coach` 安装到当前项目对应的技能目录（例如 Antigravity 的 `.agents/skills/garmin-running-coach`、Claude Code 的 `.claude/skills/garmin-running-coach`、Codex 的 `.codex/skills/garmin-running-coach` 或 WorkBuddy 的 `.workbuddy/skills/garmin-running-coach`）。
+2. 检查安装目录下是否存在 `SKILL.md`、`scripts/fetch_garmin.py` 和 `scripts/analyze_runner.py`，并运行 `python3 <安装路径>/scripts/analyze_runner.py --help` 确认零依赖可正常执行。
 3. 不要向我索要佳明账号密码，也不要改动我已有的个人文件。完成后告诉我安装路径以及如何开始使用。
 ```
 

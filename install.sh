@@ -5,7 +5,7 @@ SKILL_NAME="garmin-running-coach"
 REPO="${GARMIN_COACH_REPO:-deshengluo/garmin-running-coach}"
 REF="${GARMIN_COACH_REF:-main}"
 TARGET="all"
-SCOPE="global"
+SCOPE="project"
 PROJECT_DIR="${PWD}"
 
 usage() {
@@ -18,7 +18,7 @@ Usage:
 
 Options:
   --target <name>       Target agent: antigravity | claude | codex | workbuddy | all (default: all)
-  --scope <scope>       Installation scope: global | project (default: global)
+  --scope <scope>       Installation scope: project | global (default: project)
   --project-dir <path>  Project root when --scope project (default: current directory)
   --repo <owner/repo>   GitHub repository for remote install (default: $GARMIN_COACH_REPO)
   --ref <branch|tag>    Git branch or tag for remote install (default: main)

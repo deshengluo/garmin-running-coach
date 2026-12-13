@@ -27,28 +27,27 @@ Choose either **Script Installation** (fastest via terminal) or **AI Prompt Inst
 
 #### Option A: One-line remote install script (macOS / Linux)
 
-Install globally for Antigravity, Claude Code, Codex, and WorkBuddy at once:
+Run inside your target project directory — by default this installs into the **current project's skills directory** for Antigravity, Claude Code, Codex, and WorkBuddy:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach
 ```
 
-Or specify a single agent or project scope:
+Or specify a single agent or global scope:
 
 ```bash
-# Install globally for a specific agent (antigravity | claude | codex | workbuddy | all)
-curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope global
+# Install into the current project for a specific agent (antigravity | claude | codex | workbuddy | all)
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity
 
-# Install into the current project workspace only
-curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope project --project-dir "$(pwd)"
+# Optional: install globally across all projects
+curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --scope global
 ```
 
 #### Option B: Local clone + `./install.sh` (or `npx skills`)
 
 ```bash
 git clone https://github.com/deshengluo/garmin-running-coach.git
-cd garmin-running-coach
-./install.sh --target all --scope global
+./garmin-running-coach/install.sh --project-dir /path/to/your-project
 ```
 
 If you already use the universal Agent Skills CLI:
@@ -59,19 +58,19 @@ npx skills add deshengluo/garmin-running-coach
 
 #### Target paths installed by `install.sh`
 
-- **Antigravity**: `~/.gemini/config/skills/garmin-running-coach` (global) or `<project>/.agents/skills/garmin-running-coach` (project)
-- **Claude Code**: `~/.claude/skills/garmin-running-coach` (global) or `<project>/.claude/skills/garmin-running-coach` (project)
-- **Codex**: `~/.codex/skills/garmin-running-coach` (global) or `<project>/.codex/skills/garmin-running-coach` (project)
-- **WorkBuddy**: `~/.workbuddy/skills/garmin-running-coach` (global) or `<project>/.workbuddy/skills/garmin-running-coach` (project)
+- **Antigravity**: `<project>/.agents/skills/garmin-running-coach` (default) or `~/.gemini/config/skills/garmin-running-coach` (`--scope global`)
+- **Claude Code**: `<project>/.claude/skills/garmin-running-coach` (default) or `~/.claude/skills/garmin-running-coach` (`--scope global`)
+- **Codex**: `<project>/.codex/skills/garmin-running-coach` (default) or `~/.codex/skills/garmin-running-coach` (`--scope global`)
+- **WorkBuddy**: `<project>/.workbuddy/skills/garmin-running-coach` (default) or `~/.workbuddy/skills/garmin-running-coach` (`--scope global`)
 
 ### Method 2: Install via AI Prompt
 
-Copy and send the prompt below directly to your AI agent (Antigravity, Claude Code, Codex, etc.):
+Copy and send the prompt below directly to your AI agent (Antigravity, Claude Code, Codex, WorkBuddy, etc.):
 
 ```text
-Please install the `garmin-running-coach` skill from https://github.com/deshengluo/garmin-running-coach into my active agent's skills directory (global by default, or into this project's skills directory if I ask):
-1. Fetch the repository (or run its `install.sh` script) and copy `skills/garmin-running-coach` to the appropriate skills path (e.g., `~/.gemini/config/skills/garmin-running-coach`, `~/.claude/skills/garmin-running-coach`, or `~/.codex/skills/garmin-running-coach`).
-2. Verify that `SKILL.md` and `scripts/analyze_runner.py` exist and run `python3 <installed-path>/scripts/analyze_runner.py --help` to confirm Python 3 works without external dependencies.
+Please install the `garmin-running-coach` skill from https://github.com/deshengluo/garmin-running-coach into the current project's skills directory by default (or global only if I explicitly ask):
+1. Fetch the repository (or run its `install.sh` script) and copy `skills/garmin-running-coach` to the current project's skills path (e.g., `.agents/skills/garmin-running-coach`, `.claude/skills/garmin-running-coach`, `.codex/skills/garmin-running-coach`, or `.workbuddy/skills/garmin-running-coach`).
+2. Verify that `SKILL.md`, `scripts/fetch_garmin.py`, and `scripts/analyze_runner.py` exist and run `python3 <installed-path>/scripts/analyze_runner.py --help` to confirm Python 3 works without external dependencies.
 3. Do NOT ask for my Garmin password or touch any existing personal files. Report the installed path and let me know when the skill is ready to use.
 ```
 
