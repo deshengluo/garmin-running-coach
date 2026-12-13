@@ -17,7 +17,7 @@ Usage:
   curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- [options]
 
 Options:
-  --target <name>       Target agent: antigravity | claude | codex | all (default: all)
+  --target <name>       Target agent: antigravity | claude | codex | workbuddy | all (default: all)
   --scope <scope>       Installation scope: global | project (default: global)
   --project-dir <path>  Project root when --scope project (default: current directory)
   --repo <owner/repo>   GitHub repository for remote install (default: $GARMIN_COACH_REPO)
@@ -66,9 +66,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TARGET" in
-  antigravity|claude|codex|all) ;;
+  antigravity|claude|codex|workbuddy|all) ;;
   *)
-    echo "Error: --target must be one of: antigravity, claude, codex, all" >&2
+    echo "Error: --target must be one of: antigravity, claude, codex, workbuddy, all" >&2
     exit 1
     ;;
 esac
@@ -147,7 +147,7 @@ install_to() {
 
 targets_to_install=()
 if [[ "$TARGET" == "all" ]]; then
-  targets_to_install=(antigravity claude codex)
+  targets_to_install=(antigravity claude codex workbuddy)
 else
   targets_to_install=("$TARGET")
 fi
@@ -160,6 +160,8 @@ for t in "${targets_to_install[@]}"; do
     claude:project)      install_to "$PROJECT_DIR/.claude/skills/$SKILL_NAME" ;;
     codex:global)        install_to "$HOME/.codex/skills/$SKILL_NAME" ;;
     codex:project)       install_to "$PROJECT_DIR/.codex/skills/$SKILL_NAME" ;;
+    workbuddy:global)    install_to "$HOME/.workbuddy/skills/$SKILL_NAME" ;;
+    workbuddy:project)   install_to "$PROJECT_DIR/.workbuddy/skills/$SKILL_NAME" ;;
   esac
 done
 

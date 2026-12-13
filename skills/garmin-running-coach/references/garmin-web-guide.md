@@ -1,58 +1,79 @@
-# Garmin Connect Web Data Collection Guide
+# Garmin Connect Data Collection Guide (Beginner-Friendly)
 
-This guide describes how to safely collect ~90 days of running and recovery metrics from Garmin Connect (`connect.garmin.com` or `connect.garmin.cn`) with strict privacy and human-in-the-loop boundaries.
-
----
-
-## 1. Strict Privacy & Anti-Bot Rules
-
-1. **Human-in-the-loop login only**: Ask the user to open `https://connect.garmin.com` (Global) or `https://connect.garmin.cn` (Mainland China) and sign in manually.
-2. **Zero credential handling**: Never ask for, read, log, or transmit usernames, passwords, SMS/email 2FA codes, OAuth tokens, or raw `Cookie` headers.
-3. **Zero CAPTCHA / anti-bot bypass**: If Garmin shows a CAPTCHA, Cloudflare challenge, MFA prompt, or login wall, pause and ask the user to complete it in their visible browser window.
-4. **Same-origin read-only `fetch`**: `scripts/collect_garmin.js` executes inside the authenticated Garmin Connect tab using `window.location.origin` and `credentials: 'include'`. It performs **GET requests only**.
-5. **GPS & location stripping**: The collector recursively strips `latitude`, `longitude`, `startLatitude`, `startLongitude`, `endLatitude`, `endLongitude`, `locationName`, `geoPolylineDTO`, `polyline`, and related fields before returning or saving JSON.
+This guide covers how to safely fetch ~90 days of running and recovery telemetry from Garmin Connect (`connect.garmin.com` or `connect.garmin.cn`), ordered from **easiest** to **advanced**.
 
 ---
 
-## 2. Browser Collection Workflow
+## 1. Method 1 (Default & Easiest): Official Garmin Personal API Key
 
-### Option A: Agent Browser Automation (When Browser Tool Is Available)
+Garmin provides an official, read-only **Personal API Key** directly inside your account settings — no browser DevTools, no passwords, and no third-party OAuth required.
 
-1. Confirm whether the user uses **Global** (`connect.garmin.com`) or **China** (`connect.garmin.cn`).
-2. Check if an authenticated Garmin Connect tab is already open. If not, open the login page and ask the user to sign in.
-3. Once logged in (verify URL is inside `/modern/` or `/app/` rather than `/signin`), execute `scripts/collect_garmin.js` in the page context, or ask the user to paste it into DevTools Console.
-4. Save the returned JSON into the user's local workspace (e.g., `runner-workspace/garmin-export.json`).
+### Step A: Generate Your Read-Only Personal API Key (~30 seconds)
+1. Open the direct Personal API Key page and sign in to your own Garmin Connect account:
+   - **Global (`garmin.com`)**: `https://connect.garmin.com/app/settings/personalApiToken`
+   - **China (`garmin.cn`)**: `https://connect.garmin.cn/app/settings/personalApiToken`
+2. Click **Create Key** (创建密钥), accept the terms, and pick an expiration period (e.g., 30 / 90 / 180 / 365 days).
+3. **Copy the key immediately** — Garmin only displays the full key once.
 
-### Option B: User DevTools Console (No Browser Automation Tool)
+> **Security Note**: Treat your Personal API Key like a password. It is **read-only** (it cannot modify your watch or calendar), but it should only be passed via environment variable, a local untracked secret file, or interactive prompt — NEVER committed to git or printed in reports.
 
-Provide these steps to the user:
-1. Log in to `connect.garmin.com` or `connect.garmin.cn` in Chrome/Edge/Firefox.
-2. Open DevTools Console (`Cmd+Option+J` on macOS, `Ctrl+Shift+J` on Windows/Linux).
-3. Paste the contents of `scripts/collect_garmin.js` and press Enter.
-4. The script prints a summary and attempts to copy the sanitized JSON to clipboard (or triggers a file download `garmin-running-90d.json`).
-5. Save the JSON file to `runner-workspace/garmin-export.json` and pass it to `scripts/analyze_runner.py`.
+### Step B: Fetch & Analyze in One Command
+Run `scripts/fetch_garmin.py` (pure Python 3 stdlib, zero pip packages):
+
+```bash
+export GARMIN_PERSONAL_API_KEY="paste-your-key-here"
+python3 scripts/fetch_garmin.py \
+  --region auto \
+  --days 90 \
+  --workspace runner-workspace \
+  --analyze
+```
+
+- Use `--region cn` for Mainland China (`personal.connectapi.garmin.cn`) or `--region global` for Global (`personal.connectapi.garmin.com`). `--region auto` tries Global first, then China.
+- Alternatively pass `--api-key-file /path/to/secret-file` (recommended when an AI agent receives the key via a private secret prompt) or omit both to enter the key interactively with hidden input.
+- What `fetch_garmin.py` does automatically:
+  1. Exchanges your Personal API Key via `POST /personalapitoken-service/personal-api/personal-api-key/token` for a 24-hour Bearer token (handles Garmin's raw JWT text response as well as JSON fallback).
+  2. Fetches running activities over the last 90 days, deduplicates them, filters out non-running sports, and strips all GPS coordinates / polylines / locations.
+  3. Splits daily recovery queries (Daily Summaries / RHR, HRV, Sleep, Stress, Body Battery, VO2 Max) into **28-day chunks** to respect Personal API date-range caps.
+  4. Saves sanitized JSON to `runner-workspace/garmin-export.json` and (with `--analyze`) immediately runs `analyze_runner.py` to output `runner-workspace/analysis.json` and `runner-workspace/analysis.md`.
+
+### Known Personal API Limitations
+- **Read-only**: Cannot push workouts back to your Garmin calendar.
+- **Metrics not exposed on Personal API**: `Training Status` and `Training Readiness` are typically unavailable (`null` / `—`).
+- **China region (`.cn`) stability**: If `personal.connectapi.garmin.cn` occasionally returns server errors for your account, seamlessly switch to **Method 2 (Manual CSV Export)** below.
 
 ---
 
-## 3. Manual CSV / TCX Export Fallback
+## 2. Method 2 (Zero-Setup Fallback): Manual CSV / TCX Export
 
-If the user cannot or prefers not to run JavaScript in the browser:
+If you prefer not to generate an API key (or `.cn` Personal API is temporarily unavailable):
 
-1. In Garmin Connect Web, open **Activities -> All Activities** (活动 -> 所有活动).
-2. Filter to **Running** (跑步) and scroll to load ~90 days (or the desired range).
-3. Click **Export CSV** (导出 CSV) at the top-right.
-4. Optionally, for deep single-run analysis (e.g., interval splits or cadence/HR drift), export a specific run as **TCX** (`Export to TCX`).
-5. Pass the CSV or TCX directly to `scripts/analyze_runner.py`:
+1. Open Garmin Connect Web -> **Activities -> All Activities** (活动 -> 所有活动).
+2. Filter to **Running** (跑步) and scroll to load ~90 days.
+3. Click **Export CSV** (导出 CSV) in the top-right corner and save as `runner-workspace/Activities.csv`.
+4. Optional: For deep lap/cadence/HR-drift review of a specific run, export that single activity as **TCX** (`Export to TCX`).
+5. Analyze directly:
    ```bash
-   python3 scripts/analyze_runner.py --input runner-workspace/Activities.csv --out-json runner-workspace/analysis.json --out-md runner-workspace/analysis.md
+   python3 scripts/analyze_runner.py \
+     --input runner-workspace/Activities.csv \
+     --out-json runner-workspace/analysis.json \
+     --out-md runner-workspace/analysis.md
    ```
+   *(For UTC TCX files, pass `--tz-offset +08:00` or your local offset so late-night/early-morning runs land on the right calendar date.)*
 
-> Note: Garmin CSV exports contain activity summaries only (no daily RHR, HRV, or sleep). Ask the user to share recent 7-day / baseline RHR, HRV, and sleep averages from their watch/app if needed, and mark unmeasured fields as `null` / `—`.
+> Note: Garmin CSV exports contain activity summaries only (no daily RHR, HRV, or sleep). Ask the user for their recent 7-day vs. baseline RHR, HRV, and sleep averages if needed, and keep unmeasured fields as `null` / `—`.
 
 ---
 
-## 4. Troubleshooting Partial Failures
+## 3. Method 3 (Advanced / Browser Automation Only): `collect_garmin.js`
 
-- **Different Garmin watches record different metrics**: Older or entry-level watches may omit HRV status, Training Readiness, or Lactate Threshold. `collect_garmin.js` wraps each secondary endpoint in `try/catch`, keeps unavailable values as `null`, and records endpoint notes in `warnings[]`.
-- **Region endpoint differences**: `.cn` and `.com` occasionally expose slightly different proxy prefixes (`/gc-api`, `/proxy`, `/modern/proxy`). `collect_garmin.js` tries candidate base paths automatically and never mutates data.
-- **Rate limits**: Keep requests sequential or lightly batched with small delays; if HTTP 429 occurs, record a warning and return already-collected activities rather than retrying aggressively.
+**Do NOT paste `scripts/collect_garmin.js` into chat for ordinary users.**
+
+Only use `scripts/collect_garmin.js` when:
+- Your AI agent has built-in browser automation and can silently execute the script inside a tab where the user has already logged in manually, **or**
+- An advanced user explicitly requests web-session collection to pull extra web-only metrics (`Training Status`, `Training Readiness`, `Lactate Threshold`).
+
+Strict boundaries when browser automation is used:
+1. Never ask for Garmin passwords, SMS/email 2FA codes, or raw cookies.
+2. Never attempt to bypass CAPTCHAs or login walls — pause and ask the user to complete login in their visible browser window.
+3. Read-only `GET` requests only, with GPS coordinates and location names stripped before saving.

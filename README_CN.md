@@ -10,11 +10,12 @@
 
 ## 核心功能
 
-- **只读网页采集脚本（`collect_garmin.js`）**：在用户自行登录的 `connect.garmin.com`（国际区）或 `connect.garmin.cn`（中国区）浏览器会话中运行。采集近 90 天跑步活动与每日恢复指标（静息心率、HRV、睡眠、身体电量、压力、训练状态/负荷、VO2 Max），对个别接口缺失做优雅降级，按 `activityId`/日期去重，并**自动剥离所有 GPS 经纬度、轨迹与地理位置字段**。
-- **纯标准库训练与恢复分析器（`analyze_runner.py`）**：支持解析 `collect_garmin.js` 导出的 JSON、佳明网页导出的活动 CSV（同时兼容英文与中文表头），以及单次跑步 TCX 文件（同样剥离 GPS）。计算 12 周周跑量/次数/最长距离/配速/心率趋势、周环比变化、ACWR（7 天 vs 28 天）、强度/心率区间分布、有氧效率（EF）趋势以及 7 天 vs 28/90 天恢复基线对比。
+- **官方 Personal API 一键采集脚本（`fetch_garmin.py`，小白首选）**：使用佳明官方只读 **Personal API Key**（支持国际区 `connect.garmin.com` 与中国区 `connect.garmin.cn`，**无需打开浏览器控制台贴代码，也无需交出账号密码**）。自动换取 24 小时 Bearer Token、按 28 天分片拉取近 90 天跑步活动与每日恢复指标（静息心率、HRV、睡眠、身体电量、压力、VO2 Max），自动剥离所有 GPS 与位置字段，并支持 `--analyze` 一条命令直接出分析报告。
+- **纯标准库训练与恢复分析器（`analyze_runner.py`）**：支持解析 `fetch_garmin.py` / `collect_garmin.js` 导出的 JSON、佳明网页导出的活动 CSV（同时兼容英文与中文表头），以及单次跑步 TCX 文件（同样剥离 GPS）。计算 12 周周跑量/次数/最长距离/配速/心率趋势、周环比变化、ACWR（7 天 vs 28 天）、强度/心率区间分布、有氧效率（EF）趋势以及 7 天 vs 28/90 天恢复基线对比。
 - **可视化报告与日历导出（`render_report.py`）**：生成不依赖外部 CDN 的单文件 HTML 可视化报告（内嵌 SVG 图表），同时可导出 `.ics` 日历文件与 `.csv` 训练课表。
 - **滚动带训工作区（`update_logs.py`）**：维护本地 `current-status.md`、`running-log.csv`（按 `activity_id` 或开始时间去重，支持原行补录 24–48 小时延迟体感而不重复累计跑量）与 `recovery-log.csv`（按佳明日期每日一行 upsert）。
 - **安全与科学执教规范**：严格区分测量数据、跑者自述与教练推测；内置红旗安全阈值（刺痛/代偿、HRV 骤降+静息心率反弹、严重睡眠不足、异常心率/胸闷头晕）；使用配速 + 心率/RPE 双锚定处方；遵守不补课与降级规则。
+- **进阶浏览器脚本备选（`collect_garmin.js`）**：仅作高级可选方案保留，供具备浏览器自动化能力的 Agent 或需要补采网页专属指标（如 Training Status / Training Readiness）的进阶用户使用。
 
 ---
 
@@ -26,7 +27,7 @@
 
 #### 1) 一行远程脚本安装（macOS / Linux）
 
-默认同时安装到 Antigravity、Claude Code 和 Codex 的全局技能目录：
+默认同时安装到 Antigravity、Claude Code、Codex 和 WorkBuddy 的全局技能目录：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach
@@ -35,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/mai
 也可以按需指定单个 Agent 或项目级目录：
 
 ```bash
-# 仅安装到指定 Agent 的全局目录（antigravity | claude | codex | all）
+# 仅安装到指定 Agent 的全局目录（antigravity | claude | codex | workbuddy | all）
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope global
 
 # 仅安装到当前项目目录
@@ -61,6 +62,7 @@ npx skills add deshengluo/garmin-running-coach
 - **Antigravity**：`~/.gemini/config/skills/garmin-running-coach`（全局）或 `<项目>/.agents/skills/garmin-running-coach`（项目级）
 - **Claude Code**：`~/.claude/skills/garmin-running-coach`（全局）或 `<项目>/.claude/skills/garmin-running-coach`（项目级）
 - **Codex**：`~/.codex/skills/garmin-running-coach`（全局）或 `<项目>/.codex/skills/garmin-running-coach`（项目级）
+- **WorkBuddy**：`~/.workbuddy/skills/garmin-running-coach`（全局）或 `<项目>/.workbuddy/skills/garmin-running-coach`（项目级）
 
 ### 方式二：使用提示词让 AI 自动安装
 
@@ -75,18 +77,21 @@ npx skills add deshengluo/garmin-running-coach
 
 ---
 
-## 快速上手
+## 快速上手（小白 3 步）
 
-1. **获取数据**：
-   - **浏览器方式**：由你自己在浏览器中登录 [connect.garmin.com](https://connect.garmin.com) 或 [connect.garmin.cn](https://connect.garmin.cn)，随后在开发者工具 Console 中运行 [`skills/garmin-running-coach/scripts/collect_garmin.js`](./skills/garmin-running-coach/scripts/collect_garmin.js)（或由 Agent 在你已登录的浏览器标签页中执行）。
-   - **手动导出兜底**：在佳明网页端手动导出活动 CSV。
-2. **分析近 90 天训练与恢复**：
+1. **生成佳明官方只读 Personal API Key（约 30 秒）**：
+   - 打开 [中国区 Personal API Key 设置页](https://connect.garmin.cn/app/settings/personalApiToken) 或 [国际区 Personal API Key 设置页](https://connect.garmin.com/app/settings/personalApiToken)。
+   - 点击 **创建密钥（Create Key）**，选择有效期并复制密钥（仅完整显示一次）。
+2. **一条命令拉取并分析近 90 天训练与恢复数据**：
    ```bash
-   python3 skills/garmin-running-coach/scripts/analyze_runner.py \
-     --input path/to/garmin-export.json \
-     --out-json runner-workspace/analysis.json \
-     --out-md runner-workspace/analysis.md
+   export GARMIN_PERSONAL_API_KEY="粘贴你的Key"
+   python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
+     --region auto \
+     --days 90 \
+     --workspace runner-workspace \
+     --analyze
    ```
+   *（零配置兜底：如不想生成 Key 或中国区 Personal API 临时波动，可在佳明网页端「活动 → 导出 CSV」下载 `Activities.csv`，再运行 `analyze_runner.py --input Activities.csv --out-json runner-workspace/analysis.json --out-md runner-workspace/analysis.md`。）*
 3. **生成可视化 HTML 报告与 ICS/CSV 课表**：
    ```bash
    python3 skills/garmin-running-coach/scripts/render_report.py \
@@ -96,7 +101,7 @@ npx skills add deshengluo/garmin-running-coach
      --out-ics runner-workspace/plan.ics \
      --out-csv runner-workspace/plan.csv
    ```
-4. **初始化并更新日常带训日志**：
+4. **（可选）初始化并更新日常带训日志**：
    ```bash
    python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
    python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json

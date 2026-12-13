@@ -10,11 +10,12 @@ It helps runners analyze the last ~90 days of Garmin Connect training and recove
 
 ## Features
 
-- **Read-only Garmin Connect Collector (`collect_garmin.js`)**: Runs in a user-logged-in browser session on either `connect.garmin.com` (Global) or `connect.garmin.cn` (China). Fetches ~90 days of running activities and recovery metrics (resting HR, HRV, sleep, body battery, stress, training status/load, VO2 max), handles partial endpoint failures gracefully, deduplicates by `activityId`/date, and **strips all GPS coordinates, polylines, and location strings**.
-- **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes 12-week volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d recovery baselines.
+- **Official Garmin Personal API Collector (`fetch_garmin.py`) — Recommended & Beginner-Friendly**: Uses Garmin's official read-only **Personal API Key** (`connect.garmin.com` / `connect.garmin.cn`, no DevTools or password needed). Automatically exchanges the key for a 24h Bearer token, chunks 90-day health queries into 28-day spans (activities, RHR, HRV, sleep, body battery, stress, VO2 max), strips all GPS/location fields, and optionally runs quantitative analysis in one command (`--analyze`).
+- **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `fetch_garmin.py` / `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes 12-week volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d recovery baselines.
 - **Visual Report & Calendar Exporter (`render_report.py`)**: Produces a self-contained single-file HTML assessment & training report (inline SVG charts, no CDN) plus `.ics` calendar and `.csv` schedule exports.
 - **Rolling Coaching Workspace (`update_logs.py`)**: Maintains local `current-status.md`, `running-log.csv` (deduplicated, with in-place 24–48h delayed feedback updates so mileage is never double-counted), and `recovery-log.csv` (one row per date).
 - **Safety-First Coaching Playbook**: Enforces measured vs. self-reported vs. inferred fact layering, red-flag safety gates (sharp/localized pain, HRV drop + RHR rebound, severe sleep deficit, abnormal HR/symptoms), dual-anchor prescriptions (pace + HR/RPE), and no-makeup-run downgrade rules.
+- **Advanced Browser Fallback (`collect_garmin.js`)**: Optional read-only browser script kept for agents with built-in browser automation or users wanting extra web-only metrics (`Training Status` / `Training Readiness`).
 
 ---
 
@@ -26,7 +27,7 @@ Choose either **Script Installation** (fastest via terminal) or **AI Prompt Inst
 
 #### Option A: One-line remote install script (macOS / Linux)
 
-Install globally for Antigravity, Claude Code, and Codex at once:
+Install globally for Antigravity, Claude Code, Codex, and WorkBuddy at once:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach
@@ -35,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/mai
 Or specify a single agent or project scope:
 
 ```bash
-# Install globally for a specific agent (antigravity | claude | codex | all)
+# Install globally for a specific agent (antigravity | claude | codex | workbuddy | all)
 curl -fsSL https://raw.githubusercontent.com/deshengluo/garmin-running-coach/main/install.sh | bash -s -- --repo deshengluo/garmin-running-coach --target antigravity --scope global
 
 # Install into the current project workspace only
@@ -61,6 +62,7 @@ npx skills add deshengluo/garmin-running-coach
 - **Antigravity**: `~/.gemini/config/skills/garmin-running-coach` (global) or `<project>/.agents/skills/garmin-running-coach` (project)
 - **Claude Code**: `~/.claude/skills/garmin-running-coach` (global) or `<project>/.claude/skills/garmin-running-coach` (project)
 - **Codex**: `~/.codex/skills/garmin-running-coach` (global) or `<project>/.codex/skills/garmin-running-coach` (project)
+- **WorkBuddy**: `~/.workbuddy/skills/garmin-running-coach` (global) or `<project>/.workbuddy/skills/garmin-running-coach` (project)
 
 ### Method 2: Install via AI Prompt
 
@@ -77,16 +79,19 @@ Please install the `garmin-running-coach` skill from https://github.com/deshengl
 
 ## Quick Start
 
-1. **Collect or export data**:
-   - **Browser route**: Log in to [connect.garmin.com](https://connect.garmin.com) or [connect.garmin.cn](https://connect.garmin.cn) yourself, then run [`skills/garmin-running-coach/scripts/collect_garmin.js`](./skills/garmin-running-coach/scripts/collect_garmin.js) in DevTools Console (or let your agent run it via an authorized browser session).
-   - **Manual fallback**: Export your Activities CSV from Garmin Connect Web.
-2. **Analyze 90-day training & recovery**:
+1. **Create a read-only Garmin Personal API Key (~30 seconds)**:
+   - Open [Global Personal API Key Settings](https://connect.garmin.com/app/settings/personalApiToken) or [China Personal API Key Settings](https://connect.garmin.cn/app/settings/personalApiToken).
+   - Click **Create Key**, choose an expiration period, and copy the key (shown once).
+2. **Fetch & analyze your last 90 days in one command**:
    ```bash
-   python3 skills/garmin-running-coach/scripts/analyze_runner.py \
-     --input path/to/garmin-export.json \
-     --out-json runner-workspace/analysis.json \
-     --out-md runner-workspace/analysis.md
+   export GARMIN_PERSONAL_API_KEY="paste-your-key-here"
+   python3 skills/garmin-running-coach/scripts/fetch_garmin.py \
+     --region auto \
+     --days 90 \
+     --workspace runner-workspace \
+     --analyze
    ```
+   *(Zero-setup fallback: if you prefer not to create a key, export `Activities.csv` from Garmin Connect Web and run `analyze_runner.py --input Activities.csv --out-json runner-workspace/analysis.json --out-md runner-workspace/analysis.md`.)*
 3. **Render HTML report, ICS calendar, and CSV schedule**:
    ```bash
    python3 skills/garmin-running-coach/scripts/render_report.py \
@@ -120,10 +125,11 @@ garmin-running-coach/
     └── garmin-running-coach/
         ├── SKILL.md
         ├── scripts/
-        │   ├── collect_garmin.js
+        │   ├── fetch_garmin.py
         │   ├── analyze_runner.py
         │   ├── render_report.py
-        │   └── update_logs.py
+        │   ├── update_logs.py
+        │   └── collect_garmin.js
         ├── references/
         │   ├── garmin-web-guide.md
         │   ├── coaching-playbook.md

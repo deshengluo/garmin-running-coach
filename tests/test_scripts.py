@@ -19,6 +19,7 @@ SCRIPTS_DIR = (
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import analyze_runner  # noqa: E402
+import fetch_garmin  # noqa: E402
 import render_report  # noqa: E402
 import update_logs  # noqa: E402
 
@@ -467,6 +468,129 @@ class TestUpdateLogs(unittest.TestCase):
         self.assertEqual(rec_rows[0]["date"], "2026-03-31")
         self.assertEqual(rec_rows[0]["resting_hr"], "51.0")
         self.assertEqual(rec_rows[0]["hrv_ms"], "60.0")
+
+
+class TestFetchGarminPersonalApi(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self.tmpdir.name)
+
+    def tearDown(self) -> None:
+        self.tmpdir.cleanup()
+
+    def test_date_chunks_and_token_parsing(self) -> None:
+        import datetime as dt
+
+        chunks = fetch_garmin.iter_date_chunks(dt.date(2026, 1, 1), dt.date(2026, 3, 31), max_days=28)
+        self.assertEqual(len(chunks), 4)
+        self.assertEqual(chunks[0], ("2026-01-01", "2026-01-28"))
+        self.assertEqual(chunks[-1][1], "2026-03-31")
+
+        # Raw JWT text response (Garmin Personal API default)
+        self.assertEqual(fetch_garmin.parse_token_response("eyJhbGciOiJIUzI1NiJ9.payload.sig\n"), "eyJhbGciOiJIUzI1NiJ9.payload.sig")
+        # JSON object fallback
+        self.assertEqual(fetch_garmin.parse_token_response('{"access_token": "tok_abc"}'), "tok_abc")
+        # JSON string literal fallback
+        self.assertEqual(fetch_garmin.parse_token_response('"jwt_quoted"'), "jwt_quoted")
+
+    def test_personal_api_collector_auto_region_gps_strip_and_analyze(self) -> None:
+        import datetime as dt
+
+        fake_api_key = "gpk_test_secret_123456"
+        fake_jwt = "eyJhbGciOiJIUzI1NiJ9.fake_bearer_token.sig"
+        calls: list[tuple[str, str]] = []
+
+        def fake_http(method: str, url: str, headers: dict, timeout: int):
+            calls.append((method, url))
+            # Auto-region test: global returns 401, cn succeeds with raw JWT text
+            if method == "POST" and "personal.connectapi.garmin.com" in url:
+                return 401, "Unauthorized"
+            if method == "POST" and "personal.connectapi.garmin.cn" in url:
+                self.assertEqual(headers.get("Authorization"), f"ApiKey {fake_api_key}")
+                return 200, fake_jwt
+
+            self.assertEqual(headers.get("Authorization"), f"Bearer {fake_jwt}")
+            if "/activitylist-service/activities/search/activities" in url:
+                return 200, json.dumps(
+                    [
+                        {
+                            "activityId": 8801,
+                            "activityName": "Morning Easy",
+                            "activityType": {"typeKey": "running"},
+                            "startTimeLocal": "2026-03-29 07:10:00",
+                            "duration": 2400,
+                            "distance": 8000,
+                            "averageHR": 144,
+                            "maxHR": 156,
+                            "startLatitude": 31.2304,
+                            "startLongitude": 121.4737,
+                            "locationName": "Hidden Home Park",
+                        },
+                        {
+                            "activityId": 8802,
+                            "activityName": "Track Bike",
+                            "activityType": {"typeKey": "track_cycling"},
+                            "startTimeLocal": "2026-03-28 08:00:00",
+                            "duration": 1800,
+                            "distance": 15000,
+                        },
+                        {
+                            "activityId": 8803,
+                            "activityName": "Too Old Run",
+                            "activityType": {"typeKey": "running"},
+                            "startTimeLocal": "2025-10-01 07:00:00",
+                            "duration": 1800,
+                            "distance": 5000,
+                        },
+                    ]
+                )
+            if "/hrTimeInZones" in url:
+                return 200, json.dumps([{"zoneNumber": 2, "secsInZone": 2000}, {"zoneNumber": 3, "secsInZone": 400}])
+            if "/splits" in url:
+                return 404, "Not Found"
+            if "/usersummary-service/v2/dailysummaries" in url:
+                return 200, json.dumps(
+                    [{"calendarDate": "2026-03-29", "restingHeartRate": 50, "averageStressLevel": 22, "bodyBatteryHighestValue": 91, "bodyBatteryLowestValue": 38}]
+                )
+            if "/hrv-service/hrv/daily/" in url:
+                return 200, json.dumps({"hrvSummaries": [{"calendarDate": "2026-03-29", "lastNightAvg": 64, "weeklyAvg": 62, "status": "BALANCED"}]})
+            if "/sleep-service/sleep/dailySleepSummariesByDate" in url:
+                return 200, json.dumps([{"calendarDate": "2026-03-29", "sleepTimeSeconds": 27000, "sleepScores": {"overall": {"value": 84}}}])
+            if "/metrics-service/metrics/maxmet/daily/" in url:
+                return 200, json.dumps([{"generic": {"vo2MaxPreciseValue": 49.3}}])
+            return 404, "Not Found"
+
+        collector = fetch_garmin.GarminPersonalApiCollector(
+            api_key=fake_api_key, region="auto", http_func=fake_http, sleep_sec=0.0
+        )
+        payload = collector.collect(days=30, end_date=dt.date(2026, 3, 30), details_limit=5)
+        self.assertEqual(payload["source"], "garmin_personal_api")
+        self.assertEqual(payload["region"], "cn")
+        self.assertEqual(len(payload["activities"]), 1)
+        self.assertEqual(payload["activities"][0]["activity_id"], "8801")
+        self.assertEqual(payload["activities"][0]["hr_zones_sec"]["z2"], 2000.0)
+        self.assertEqual(payload["athlete_profile"]["vo2max_running"], 49.3)
+        self.assertEqual(len(payload["recovery_daily"]), 1)
+        self.assertEqual(payload["recovery_daily"][0]["resting_hr"], 50.0)
+        self.assertEqual(payload["recovery_daily"][0]["hrv_overnight_ms"], 64.0)
+        self.assertEqual(payload["recovery_daily"][0]["sleep_hours"], 7.5)
+        self.assertEqual(payload["recovery_daily"][0]["body_battery_high"], 91.0)
+
+        dumped = json.dumps(payload)
+        for forbidden in (fake_api_key, fake_jwt, "31.2304", "121.4737", "Hidden Home Park"):
+            self.assertNotIn(forbidden, dumped)
+
+        # Feed exported JSON directly into analyze_runner.py end-to-end
+        raw_path = self.tmp / "garmin-export.json"
+        raw_path.write_text(dumped, encoding="utf-8")
+        out_json = self.tmp / "analysis.json"
+        out_md = self.tmp / "analysis.md"
+        rc = analyze_runner.main(["--input", str(raw_path), "--out-json", str(out_json), "--out-md", str(out_md)])
+        self.assertEqual(rc, 0)
+        self.assertTrue(out_json.exists() and out_md.exists())
+        analysis = json.loads(out_json.read_text(encoding="utf-8"))
+        self.assertEqual(analysis["summary_90d"]["total_runs"], 1)
+        self.assertEqual(analysis["recovery_summary"]["hrv_overnight_ms"]["latest"], 64.0)
 
 
 if __name__ == "__main__":
