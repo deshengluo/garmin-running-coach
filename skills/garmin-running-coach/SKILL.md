@@ -2,7 +2,7 @@
 name: garmin-running-coach
 slug: garmin-running-coach
 displayName: Garmin Running Coach
-version: 1.3.0
+version: 1.4.0
 summary: Adaptive running coach that reads 1 year of Garmin Connect data via Personal API Key, builds a rolling 3-week plan, and dynamically adjusts daily workouts & upcoming weeks from sleep, HRV, and post-run data.
 license: MIT
 description: Reads up to 1 year (365 days) of Garmin Connect running & recovery data via Garmin's official read-only Personal API Key (or CSV/TCX), builds a rolling 3-week recommended training plan, and dynamically adjusts today's workout (from overnight sleep/HRV/RHR via daily morning check-ins or scheduled tasks) and upcoming weeks (from post-run data & delayed symptoms). Supports connect.garmin.com and connect.garmin.cn.
@@ -86,9 +86,18 @@ Follow `references/coaching-playbook.md` and `references/output-templates.md`:
   ```
 - **Proactive Automation Tip (Always Mention After Initial Plan Delivery)**: Remind the user they can set up a **daily scheduled task** (e.g., 15–30 minutes after waking up, once watch sleep syncs) so the agent automatically pulls last night's sleep/HRV/RHR to decide whether today's workout needs adjustment, and also run a quick **post-run data pull** after each run to decide whether the 3-week plan should be updated.
 
-### Step 6: Rolling Workspace Logs & Optional Garmin Calendar Sync
+### Step 6: Rolling Workspace Logs & Garmin Calendar Import
 - **Local Rolling Logs** (`references/rolling-coaching.md`): Use `scripts/update_logs.py` to keep `current-status.md`, `running-log.csv` (deduped; 24–48h delayed feedback updated in-place), and `recovery-log.csv` up to date after every morning check-in or post-run review.
-- **Optional Garmin Web Calendar Sync** (`references/garmin-calendar-sync.md`): ONLY when explicitly requested. Always distinguish the 4 states (**Recommended / Scheduled on Garmin Web / Synced to Watch / Completed**), confirm with the user before writing, never overwrite existing workouts, and verify dates & counts afterward.
+- **Import Plan into Garmin Connect Calendar** (`references/garmin-calendar-sync.md`): When the user asks to import the generated plan into Garmin Calendar (note: Garmin Personal API is read-only, so calendar write-back uses an authenticated Garmin Connect web session):
+  1. Convert `plan.json` into structured Garmin workouts + a confirmation table:
+     ```bash
+     python3 scripts/export_garmin_workouts.py \
+       --plan runner-workspace/plan.json \
+       --out-json runner-workspace/garmin-workouts.json \
+       --out-md runner-workspace/garmin-import-preview.md
+     ```
+  2. Present the preview table, verify region (`.cn` vs `.com`), and get explicit user confirmation.
+  3. Run `scripts/sync_garmin_calendar.js` in the logged-in Garmin tab (`dryRun: true` conflict check first, then `dryRun: false, skipExisting: true`), audit dates & counts after writing, update state to **Scheduled on Garmin Web**, and remind the user to sync their watch via the Garmin Connect app (**Synced to Watch**). Never paste large JS files into chat for non-technical users.
 
 ---
 

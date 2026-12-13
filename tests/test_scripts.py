@@ -19,6 +19,7 @@ SCRIPTS_DIR = (
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import analyze_runner  # noqa: E402
+import export_garmin_workouts  # noqa: E402
 import fetch_garmin  # noqa: E402
 import render_report  # noqa: E402
 import update_logs  # noqa: E402
@@ -692,6 +693,52 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
         self.assertIn("恢复与睡眠基线对比", html_zh)
         self.assertIn("身高", html_zh)
         self.assertIn("体重", html_zh)
+
+
+class TestExportGarminWorkouts(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self.tmpdir.name)
+
+    def tearDown(self) -> None:
+        self.tmpdir.cleanup()
+
+    def test_export_bundle_skips_rest_builds_steps_and_parses_targets(self) -> None:
+        examples_dir = SCRIPTS_DIR.parent / "examples"
+        out_json = self.tmp / "garmin-workouts.json"
+        out_md = self.tmp / "preview.md"
+        rc = export_garmin_workouts.main(
+            [
+                "--plan", str(examples_dir / "sample-plan.json"),
+                "--out-json", str(out_json),
+                "--out-md", str(out_md),
+            ]
+        )
+        self.assertEqual(rc, 0)
+        bundle = json.loads(out_json.read_text(encoding="utf-8"))
+        # sample-plan.json has 6 sessions: 2 Rest + 4 runs
+        self.assertEqual(bundle["workout_count"], 4)
+        self.assertEqual(bundle["skipped_rest_days"], 2)
+
+        # Threshold run (8 km) should auto-expand into warmup + main interval + cooldown
+        threshold = next(w for w in bundle["workouts"] if w["session_type"] == "Threshold")
+        steps = threshold["workout_payload"]["workoutSegments"][0]["workoutSteps"]
+        self.assertEqual(len(steps), 3)
+        self.assertEqual(steps[0]["stepType"]["stepTypeKey"], "warmup")
+        self.assertEqual(steps[1]["stepType"]["stepTypeKey"], "interval")
+        self.assertEqual(steps[1]["targetType"]["workoutTargetTypeKey"], "heart.rate.zone")
+        self.assertEqual(steps[1]["targetValueOne"], 165.0)
+        self.assertEqual(steps[1]["targetValueTwo"], 172.0)
+        self.assertEqual(steps[2]["stepType"]["stepTypeKey"], "cooldown")
+
+        # Pace mode parses min/km into m/s (slower m/s, faster m/s)
+        p_lo, p_hi = export_garmin_workouts.parse_pace_range_mps("5:40-6:00 /km")
+        self.assertAlmostEqual(p_lo, round(1000.0 / 360.0, 4))
+        self.assertAlmostEqual(p_hi, round(1000.0 / 340.0, 4))
+
+        md = out_md.read_text(encoding="utf-8")
+        self.assertIn("2026-04-09", md)
+        self.assertNotIn("2026-04-06", md)  # Rest day excluded
 
 
 if __name__ == "__main__":

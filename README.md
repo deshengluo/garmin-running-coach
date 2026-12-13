@@ -22,6 +22,7 @@ Unlike static 16-week PDF templates, **the core strength of this skill is flexib
 - **Pure-Stdlib Training & Recovery Analyzer (`analyze_runner.py`)**: Parses `fetch_garmin.py` / `collect_garmin.js` JSON, Garmin Connect exported Activities CSV (English and Chinese headers), or single-run TCX files (also GPS-stripped). Computes **1-year (12-month)** and **90-day (12-week)** volume trends, week-over-week delta, ACWR (7d vs 28d), intensity distribution, Aerobic Efficiency (EF) trend, and 7d vs 28d/90d/365d recovery baselines.
 - **Automatic Height & Weight Freshness Check (<= 30 Days)**: Reads Garmin profile height and weigh-in history (`/userprofile-service/userprofile/settings` & `/weight-service/weight/range/...`). If height/weight is missing or the latest weigh-in is **older than 30 days (1 month)**, the skill automatically prompts the runner to enter current height & weight to compute accurate BMI and joint-load guidance.
 - **Detailed Single-File HTML Situation Analysis (`report.html`)**: Produces a comprehensive, self-contained HTML report (zero CDN, print-friendly) covering current body metrics/BMI, 1-year (12-month) & 12-week SVG volume charts, 80/20 intensity distribution, Aerobic Efficiency trend, full 7d/28d/90d/365d recovery baseline tables, fact layering, safety flags, and the 3-week schedule — while keeping `.ics` calendar, `.csv` schedule, and rolling coaching workspace outputs unchanged.
+- **Garmin Connect Calendar Import (`export_garmin_workouts.py` + `sync_garmin_calendar.js`)**: Converts your generated 3-week plan (`plan.json`) into structured Garmin running workouts (warmup/main/cooldown steps with HR or pace targets) and safely imports them into your Garmin Connect Calendar (`.com` or `.cn`) with mandatory user confirmation, conflict-safe pre-flight dry-run (never overwrites existing workouts), and post-write date/count audit.
 - **Rolling Coaching Workspace (`update_logs.py`)**: Maintains local `current-status.md`, `running-log.csv` (deduplicated, with in-place 24–48h delayed feedback updates so mileage is never double-counted), and `recovery-log.csv` (one row per date).
 - **Safety-First Coaching Playbook**: Enforces measured vs. self-reported vs. inferred fact layering, red-flag safety gates (sharp/localized pain, HRV drop + RHR rebound, severe sleep deficit, abnormal HR/symptoms), dual-anchor prescriptions (pace + HR/RPE), and no-makeup-run downgrade rules.
 - **Advanced Browser Fallback (`collect_garmin.js`)**: Optional read-only browser script kept for agents with built-in browser automation or users wanting extra web-only metrics (`Training Status` / `Training Readiness`).
@@ -128,7 +129,15 @@ Please install the `garmin-running-coach` skill from https://github.com/deshengl
      ```text
      I just finished and synced my run. Pull my latest 14 days of Garmin data with `garmin-running-coach`, log the run, check execution & fatigue, and tell me whether my upcoming 3-week training plan needs any adjustments.
      ```
-5. **Initialize & update your ongoing coaching workspace**:
+5. **Import the generated plan into Garmin Connect Calendar (optional, syncs to your watch)**:
+   ```bash
+   python3 skills/garmin-running-coach/scripts/export_garmin_workouts.py \
+     --plan runner-workspace/plan.json \
+     --out-json runner-workspace/garmin-workouts.json \
+     --out-md runner-workspace/garmin-import-preview.md
+   ```
+   Review the preview table, then let your agent import `garmin-workouts.json` into your logged-in Garmin Connect web session via `scripts/sync_garmin_calendar.js` (`dryRun: true` conflict check -> confirmed write -> automatic date/count audit -> sync watch via Garmin Connect app).
+6. **Initialize & update your ongoing coaching workspace**:
    ```bash
    python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
    python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json
@@ -155,6 +164,8 @@ garmin-running-coach/
         │   ├── fetch_garmin.py
         │   ├── analyze_runner.py
         │   ├── render_report.py
+        │   ├── export_garmin_workouts.py
+        │   ├── sync_garmin_calendar.js
         │   ├── update_logs.py
         │   └── collect_garmin.js
         ├── references/

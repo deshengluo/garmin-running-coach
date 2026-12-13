@@ -25,6 +25,7 @@
 - **纯标准库训练与恢复分析器（`analyze_runner.py`）**：支持解析 `fetch_garmin.py` / `collect_garmin.js` 导出的 JSON、佳明网页导出的活动 CSV（同时兼容英文与中文表头），以及单次跑步 TCX 文件（同样剥离 GPS）。计算 **1 年（12 个月）** 与 **近 90 天（12 周）** 跑量/次数/最长距离/配速/心率趋势、周环比变化、ACWR（7 天 vs 28 天）、强度/心率区间分布、有氧效率（EF）趋势以及 7 天 vs 28/90/365 天恢复基线对比。
 - **身高体重自动校验（30 天时效门控）**：自动读取佳明个人资料身高与称重记录（`/userprofile-service/userprofile/settings` 与 `/weight-service/weight/range/...`）；如缺少身高/体重，或最新体重记录**早于 1 个月（> 30 天）前**，会自动提示跑者输入当前身高和体重，重算 BMI 并用于评估关节负荷。
 - **详细单文件 HTML 当前情况分析报告（`report.html`）**：当前情况评估默认产出不依赖外部 CDN、支持打印的**详细 HTML 文档**（包含身高/体重/BMI 卡片、近 12 个月与近 12 周 SVG 趋势图、80/20 强度分布、有氧效率趋势、7/28/90/365 天完整恢复基线对比表、事实分层诊断、红旗警报与 3 周逐日课表），同时 `.ics` 日历、`.csv` 课表和滚动日志等其他产物保持不变。
+- **佳明日历一键导入（`export_garmin_workouts.py` + `sync_garmin_calendar.js`）**：将生成的 3 周课表（`plan.json`）转为标准佳明结构化跑步课程（含热身/主课/冷身步骤及心率或配速目标），经用户二次确认后安全导入佳明网页日历（兼容中国区 `.cn` 与国际区 `.com`）；内置 `dryRun` 冲突预检（默认跳过已有课表不覆盖）与写后自动复查日期和次数，同步手表即可带目标提醒开跑。
 - **滚动带训工作区（`update_logs.py`）**：维护本地 `current-status.md`、`running-log.csv`（按 `activity_id` 或开始时间去重，支持原行补录 24–48 小时延迟体感而不重复累计跑量）与 `recovery-log.csv`（按佳明日期每日一行 upsert）。
 - **安全与科学执教规范**：严格区分测量数据、跑者自述与教练推测；内置红旗安全阈值（刺痛/代偿、HRV 骤降+静息心率反弹、严重睡眠不足、异常心率/胸闷头晕）；使用配速 + 心率/RPE 双锚定处方；遵守不补课与降级规则。
 - **进阶浏览器脚本备选（`collect_garmin.js`）**：仅作高级可选方案保留，供具备浏览器自动化能力的 Agent 或需要补采网页专属指标（如 Training Status / Training Readiness）的进阶用户使用。
@@ -131,7 +132,15 @@ npx skills add deshengluo/garmin-running-coach
      ```text
      我刚跑完步并同步好佳明数据了。请用 `garmin-running-coach` 拉取我最近 14 天的数据，记录本次跑步并结合配速、心率漂移、近期负荷与我的体感，评估未来 3 周的推荐训练计划是否需要调整。
      ```
-5. **（可选）初始化并更新日常带训日志**：
+5. **将生成课表导入佳明日历（同步到手表）**：
+   ```bash
+   python3 skills/garmin-running-coach/scripts/export_garmin_workouts.py \
+     --plan runner-workspace/plan.json \
+     --out-json runner-workspace/garmin-workouts.json \
+     --out-md runner-workspace/garmin-import-preview.md
+   ```
+   核对预览表后，由具备浏览器能力的 Agent 在你已登录的佳明网页端运行 `scripts/sync_garmin_calendar.js`（先 `dryRun: true` 查冲突 → 确认后写入且不覆盖已有课表 → 自动复查日期和次数 → 打开佳明 App 同步至手表）。
+6. **（可选）初始化并更新日常带训日志**：
    ```bash
    python3 skills/garmin-running-coach/scripts/update_logs.py init --workspace runner-workspace
    python3 skills/garmin-running-coach/scripts/update_logs.py log-run --workspace runner-workspace --from-analysis runner-workspace/analysis.json
