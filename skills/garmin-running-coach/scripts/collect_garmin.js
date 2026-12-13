@@ -308,7 +308,7 @@
     await sleep(80);
   }
 
-  // 4. Athlete profile metrics (VO2 Max, Training Status / Load, Lactate Threshold)
+  // 4. Athlete profile metrics (VO2 Max, Training Status / Load, Lactate Threshold, Height & Weight)
   const athleteProfile = {
     vo2max_running: null,
     lactate_threshold_hr: null,
@@ -317,7 +317,77 @@
     acute_load: null,
     chronic_load: null,
     load_ratio: null,
+    height_cm: null,
+    weight_kg: null,
+    weight_date: null,
+    weight_source: null,
   };
+
+  const settingsResp = await apiGetFirstOk(
+    ["/userprofile-service/userprofile/settings"],
+    "user_profile_settings"
+  );
+  if (settingsResp && typeof settingsResp === "object") {
+    const ud = (settingsResp.userData && typeof settingsResp.userData === "object") ? settingsResp.userData : settingsResp;
+    const hRaw = safeNum(ud.height ?? ud.heightInCm, 1);
+    if (hRaw !== null) {
+      if (hRaw >= 0.8 && hRaw <= 2.5) athleteProfile.height_cm = safeNum(hRaw * 100, 1);
+      else if (hRaw >= 80 && hRaw <= 250) athleteProfile.height_cm = safeNum(hRaw, 1);
+    }
+    const wRaw = safeNum(ud.weight ?? ud.weightInGrams, 1);
+    if (wRaw !== null && wRaw > 0) {
+      const wKg = wRaw > 500 ? safeNum(wRaw / 1000, 2) : safeNum(wRaw, 2);
+      if (wKg !== null && wKg >= 20 && wKg <= 300) {
+        athleteProfile.weight_kg = wKg;
+        athleteProfile.weight_source = "profile_static_undated";
+      }
+    }
+  }
+
+  const weightResp = await apiGetFirstOk(
+    [
+      `/weight-service/weight/range/${startDateStr}/${endDateStr}`,
+      `/weight-service/weight/all/${startDateStr}/${endDateStr}`,
+    ],
+    "weight_history"
+  );
+  const weightEntries = [];
+  if (weightResp && typeof weightResp === "object") {
+    const candidates = [
+      ...(Array.isArray(weightResp.dailyWeightSummaries) ? weightResp.dailyWeightSummaries : []),
+      ...(Array.isArray(weightResp.dateWeightList) ? weightResp.dateWeightList : []),
+      ...(Array.isArray(weightResp.allWeightMetrics) ? weightResp.allWeightMetrics : []),
+      ...(Array.isArray(weightResp) ? weightResp : []),
+    ];
+    for (const item of candidates) {
+      if (!item || typeof item !== "object") continue;
+      const latestM = (item.latestWeight && typeof item.latestWeight === "object") ? item.latestWeight : item;
+      let dVal =
+        parseDateFromTimestamp(latestM.calendarDate) ||
+        parseDateFromTimestamp(item.summaryDate) ||
+        parseDateFromTimestamp(item.calendarDate);
+      if (!dVal) {
+        const tsMs = safeNum(latestM.date ?? latestM.timestampGMT);
+        if (tsMs && tsMs > 1000000000000) {
+          dVal = toLocalDateStr(new Date(tsMs));
+        }
+      }
+      const wVal = safeNum(latestM.weight ?? item.minWeight ?? item.maxWeight, 1);
+      if (dVal && wVal !== null && wVal > 0) {
+        const wKg = wVal > 500 ? safeNum(wVal / 1000, 2) : safeNum(wVal, 2);
+        if (wKg !== null && wKg >= 20 && wKg <= 300) {
+          weightEntries.push({ date: dVal, kg: wKg });
+        }
+      }
+    }
+  }
+  if (weightEntries.length > 0) {
+    weightEntries.sort((a, b) => a.date.localeCompare(b.date));
+    const latestW = weightEntries[weightEntries.length - 1];
+    athleteProfile.weight_kg = latestW.kg;
+    athleteProfile.weight_date = latestW.date;
+    athleteProfile.weight_source = "garmin_weigh_in";
+  }
 
   const maxMetResp = await apiGetFirstOk(
     [`/metrics-service/metrics/maxmet/daily/${startDateStr}/${endDateStr}`],

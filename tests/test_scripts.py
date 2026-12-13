@@ -275,6 +275,42 @@ class TestAnalyzeRunner(unittest.TestCase):
         self.assertEqual(acts[0]["avg_cadence_spm"], 178.0)
         self.assertEqual(acts[0]["start_time_gmt"], "2026-03-28T23:30:00Z")
 
+    def test_height_weight_freshness_gate_and_user_override(self) -> None:
+        import datetime as dt
+
+        as_of = dt.date(2026, 4, 15)
+        # Missing height & stale weight (45 days old) -> must ask runner
+        bm_stale = analyze_runner.compute_body_metrics(
+            {"height_cm": None, "weight_kg": 72.0, "weight_date": "2026-03-01", "weight_source": "garmin_weigh_in"},
+            as_of=as_of,
+        )
+        self.assertTrue(bm_stale["weight_is_stale"])
+        self.assertTrue(bm_stale["needs_user_height_weight"])
+        self.assertEqual(bm_stale["weight_age_days"], 45)
+        self.assertIn("45 days old", bm_stale["prompt_reason"])
+
+        # Fresh weight (10 days old) + height present -> no prompt needed & BMI computed
+        bm_fresh = analyze_runner.compute_body_metrics(
+            {"height_cm": 175.0, "weight_kg": 70.0, "weight_date": "2026-04-05", "weight_source": "garmin_weigh_in"},
+            as_of=as_of,
+        )
+        self.assertFalse(bm_fresh["weight_is_stale"])
+        self.assertFalse(bm_fresh["needs_user_height_weight"])
+        self.assertEqual(bm_fresh["bmi"], 22.9)
+
+        # User-supplied current height & weight clears prompt and marks self-reported
+        bm_override = analyze_runner.compute_body_metrics(
+            {"height_cm": None, "weight_kg": 72.0, "weight_date": "2026-01-01"},
+            as_of=as_of,
+            height_cm_override=170.0,
+            weight_kg_override=66.5,
+        )
+        self.assertFalse(bm_override["needs_user_height_weight"])
+        self.assertEqual(bm_override["height_source"], "user_self_reported")
+        self.assertEqual(bm_override["weight_source"], "user_self_reported")
+        self.assertEqual(bm_override["weight_date"], "2026-04-15")
+        self.assertEqual(bm_override["bmi"], 23.0)
+
 
 class TestRenderReport(unittest.TestCase):
     def setUp(self) -> None:
@@ -566,6 +602,12 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
                 return 200, json.dumps({"hrvSummaries": [{"calendarDate": "2026-03-29", "lastNightAvg": 64, "weeklyAvg": 62, "status": "BALANCED"}]})
             if "/sleep-service/sleep/dailySleepSummariesByDate" in url:
                 return 200, json.dumps([{"calendarDate": "2026-03-29", "sleepTimeSeconds": 27000, "sleepScores": {"overall": {"value": 84}}}])
+            if "/userprofile-service/userprofile/settings" in url:
+                return 200, json.dumps({"userData": {"height": 172.0, "weight": 71000.0}})
+            if "/weight-service/weight/range/" in url:
+                return 200, json.dumps(
+                    {"dailyWeightSummaries": [{"summaryDate": "2026-03-20", "latestWeight": {"calendarDate": "2026-03-20", "weight": 69500.0}}]}
+                )
             if "/metrics-service/metrics/maxmet/daily/" in url:
                 return 200, json.dumps([{"generic": {"vo2MaxPreciseValue": 49.3}}])
             return 404, "Not Found"
@@ -588,6 +630,9 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
         self.assertEqual(len(payload_1y["activities"]), 2)
         self.assertEqual(payload["activities"][0]["hr_zones_sec"]["z2"], 2000.0)
         self.assertEqual(payload["athlete_profile"]["vo2max_running"], 49.3)
+        self.assertEqual(payload["athlete_profile"]["height_cm"], 172.0)
+        self.assertEqual(payload["athlete_profile"]["weight_kg"], 69.5)
+        self.assertEqual(payload["athlete_profile"]["weight_date"], "2026-03-20")
         self.assertEqual(len(payload["recovery_daily"]), 1)
         self.assertEqual(payload["recovery_daily"][0]["resting_hr"], 50.0)
         self.assertEqual(payload["recovery_daily"][0]["hrv_overnight_ms"], 64.0)
@@ -609,6 +654,44 @@ class TestFetchGarminPersonalApi(unittest.TestCase):
         analysis = json.loads(out_json.read_text(encoding="utf-8"))
         self.assertEqual(analysis["summary_90d"]["total_runs"], 1)
         self.assertEqual(analysis["recovery_summary"]["hrv_overnight_ms"]["latest"], 64.0)
+        self.assertFalse(analysis["body_metrics"]["needs_user_height_weight"])
+        self.assertEqual(analysis["body_metrics"]["bmi"], 23.5)
+
+        # Render detailed HTML situation analysis from freshly built analysis
+        html_detail = render_report.render_html_report(
+            analysis,
+            {
+                "plan_title": "3-Week Adaptive Plan",
+                "assessment_summary": "Solid aerobic base.",
+                "fact_layers": {"measured": "69.5 kg", "self_reported": "No pain", "inferred": "Ready"},
+                "key_limiters": ["Keep easy runs easy"],
+                "sessions": [],
+            },
+        )
+        self.assertIn("12-Month Volume History", html_detail)
+        self.assertIn("Recovery &amp; Sleep Baselines", html_detail)
+        self.assertIn("Detailed Situation Diagnosis", html_detail)
+        self.assertIn("69.5 kg", html_detail)
+        self.assertIn("23.5", html_detail)
+
+        # Auto-detect Chinese HTML output when plan contains Chinese text or language='zh'
+        html_zh = render_report.render_html_report(
+            analysis,
+            {
+                "plan_title": "未来 3 周自适应跑步训练方案",
+                "language": "zh",
+                "assessment_summary": "近 1 年耐力基础稳健，适合进入 3 周有氧进阶周期。",
+                "fact_layers": {"measured": "69.5 kg", "self_reported": "无伤痛", "inferred": "状态良好"},
+                "key_limiters": ["轻松跑严格控心率"],
+                "sessions": [],
+            },
+        )
+        self.assertIn('<html lang="zh-CN">', html_zh)
+        self.assertIn("当前情况详细分析", html_zh)
+        self.assertIn("近 12 个月月跑量历史", html_zh)
+        self.assertIn("恢复与睡眠基线对比", html_zh)
+        self.assertIn("身高", html_zh)
+        self.assertIn("体重", html_zh)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ Before writing a training plan, ensure you know:
 2. **Schedule Constraints**: Available running days per week, longest available session window (weekday vs. weekend), and preferred rest days.
 3. **Injury, Pain & Delayed Reactions**: Current niggles, past 6-month injuries, and whether soreness/stiffness appears **during** runs, **next morning**, or **24–48 hours later**.
 4. **Lifestyle & Recovery Context**: Typical sleep hours/quality, high-stress work/travel blocks, cross-training or strength habits.
-5. **Preferred Units & Language**: Metric (`min/km`, `km`) vs. Imperial (`min/mi`, `mi`), and match the user's conversation language.
+5. **Current Height & Weight (<= 30 Days Freshness Rule)**: Check `analysis.json -> body_metrics`. If Garmin has no height, no weight, only an undated static profile weight, or the latest weigh-in is **> 30 days (1 month) old**, ALWAYS ask the runner for their current height (cm) and weight (kg) before finalizing load progression and joint-impact guidance, then pass `--height-cm` and `--weight-kg` to `scripts/analyze_runner.py`.
+6. **Preferred Units & Language**: Metric (`min/km`, `km`) vs. Imperial (`min/mi`, `mi`), and match the user's conversation language.
 
 ---
 

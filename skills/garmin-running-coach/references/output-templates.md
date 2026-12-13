@@ -55,6 +55,16 @@ Build a JSON file matching this schema so `render_report.py` can generate the HT
     "summary": "ACWR 1.08 within 0.80-1.25; HRV and RHR stable; no pain reported.",
     "downgrade_rule": "If RHR >= +5 bpm, sleep < 6h, or soreness >= 3/10, convert quality run to 35 min Z2 easy."
   },
+  "assessment_summary": "1-year durability is solid with steady aerobic efficiency gains; ready for a 3-week rolling threshold build.",
+  "fact_layers": {
+    "measured": "1-year 1,180 km; 90d 324.5 km; ACWR 1.08; EF +3.4%; 7d RHR 51.4 bpm, HRV 58.6 ms, Sleep 7.42 h; Height 174 cm, Weight 68.5 kg (BMI 22.6).",
+    "self_reported": "4 running days/week available; zero current pain or 24-48h stiffness; prefers Sunday long runs.",
+    "inferred": "Aerobic durability supports gradual threshold work while keeping 80% easy mileage."
+  },
+  "key_limiters": [
+    "Protect joint durability by capping weekly volume jump <= 8%.",
+    "Keep easy days strictly below 148 bpm so quality sessions stay sharp."
+  ],
   "phases": [
     {
       "name": "Phase 1: Aerobic Consistency",

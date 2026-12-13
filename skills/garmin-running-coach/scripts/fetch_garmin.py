@@ -488,7 +488,83 @@ class GarminPersonalApiCollector:
             "acute_load": None,
             "chronic_load": None,
             "load_ratio": None,
+            "height_cm": None,
+            "weight_kg": None,
+            "weight_date": None,
+            "weight_source": None,
         }
+
+        # 2b. User profile settings (height & fallback static weight) + recent weight logs
+        prof_settings = self._get_first_ok(
+            ["/userprofile-service/userprofile/settings"],
+            "user_profile_settings",
+        )
+        if isinstance(prof_settings, dict):
+            ud = prof_settings.get("userData") if isinstance(prof_settings.get("userData"), dict) else prof_settings
+            h_raw = safe_num(ud.get("height") or ud.get("heightInCm"), 1)
+            if h_raw is not None:
+                # Handle meters (e.g. 1.72) vs cm (e.g. 172)
+                if 0.8 <= h_raw <= 2.5:
+                    athlete_profile["height_cm"] = round(h_raw * 100.0, 1)
+                elif 80.0 <= h_raw <= 250.0:
+                    athlete_profile["height_cm"] = round(h_raw, 1)
+            w_raw = safe_num(ud.get("weight") or ud.get("weightInGrams"), 1)
+            if w_raw is not None and w_raw > 0:
+                w_kg = round(w_raw / 1000.0, 2) if w_raw > 500 else round(w_raw, 2)
+                if 20.0 <= w_kg <= 300.0:
+                    athlete_profile["weight_kg"] = w_kg
+                    athlete_profile["weight_source"] = "profile_static_undated"
+
+        # Fetch weigh-in history over the window (range endpoint; fallback all endpoint)
+        weight_resp = self._get_first_ok(
+            [
+                f"/weight-service/weight/range/{start_str}/{end_str}",
+                f"/weight-service/weight/all/{start_str}/{end_str}",
+            ],
+            "weight_history",
+        )
+        weight_entries: List[Tuple[str, float]] = []
+        if isinstance(weight_resp, dict):
+            candidates: List[Any] = []
+            for key in ("dailyWeightSummaries", "dateWeightList", "allWeightMetrics"):
+                if isinstance(weight_resp.get(key), list):
+                    candidates.extend(weight_resp[key])
+            for item in candidates:
+                if not isinstance(item, dict):
+                    continue
+                latest_m = item.get("latestWeight") if isinstance(item.get("latestWeight"), dict) else item
+                d_val = (
+                    parse_date_prefix(latest_m.get("calendarDate"))
+                    or parse_date_prefix(item.get("summaryDate"))
+                    or parse_date_prefix(item.get("calendarDate"))
+                    or parse_date_prefix(latest_m.get("date"))
+                )
+                if not d_val:
+                    ts_ms = safe_num(latest_m.get("date") or latest_m.get("timestampGMT"))
+                    if ts_ms and ts_ms > 1_000_000_000_000:
+                        d_val = dt.datetime.fromtimestamp(ts_ms / 1000.0, tz=dt.timezone.utc).date().isoformat()
+                w_val = safe_num(latest_m.get("weight") or item.get("minWeight") or item.get("maxWeight"), 1)
+                if d_val and w_val is not None and w_val > 0:
+                    w_kg = round(w_val / 1000.0, 2) if w_val > 500 else round(w_val, 2)
+                    if 20.0 <= w_kg <= 300.0:
+                        weight_entries.append((d_val, w_kg))
+        elif isinstance(weight_resp, list):
+            for item in weight_resp:
+                if not isinstance(item, dict):
+                    continue
+                d_val = parse_date_prefix(item.get("calendarDate") or item.get("summaryDate"))
+                w_val = safe_num(item.get("weight"), 1)
+                if d_val and w_val is not None and w_val > 0:
+                    w_kg = round(w_val / 1000.0, 2) if w_val > 500 else round(w_val, 2)
+                    if 20.0 <= w_kg <= 300.0:
+                        weight_entries.append((d_val, w_kg))
+
+        if weight_entries:
+            weight_entries.sort(key=lambda x: x[0])
+            latest_w_date, latest_w_kg = weight_entries[-1]
+            athlete_profile["weight_kg"] = latest_w_kg
+            athlete_profile["weight_date"] = latest_w_date
+            athlete_profile["weight_source"] = "garmin_weigh_in"
 
         for c_start, c_end in chunks:
             # Daily summaries (RHR, stress, body battery high/low)

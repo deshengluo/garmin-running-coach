@@ -2,7 +2,7 @@
 name: garmin-running-coach
 slug: garmin-running-coach
 displayName: Garmin Running Coach
-version: 1.2.0
+version: 1.3.0
 summary: Adaptive running coach that reads 1 year of Garmin Connect data via Personal API Key, builds a rolling 3-week plan, and dynamically adjusts daily workouts & upcoming weeks from sleep, HRV, and post-run data.
 license: MIT
 description: Reads up to 1 year (365 days) of Garmin Connect running & recovery data via Garmin's official read-only Personal API Key (or CSV/TCX), builds a rolling 3-week recommended training plan, and dynamically adjusts today's workout (from overnight sleep/HRV/RHR via daily morning check-ins or scheduled tasks) and upcoming weeks (from post-run data & delayed symptoms). Supports connect.garmin.com and connect.garmin.cn.
@@ -14,7 +14,7 @@ A beginner-friendly, **data-adaptive** running coach. Instead of locking runners
 
 ## Core Rules (Always Enforce)
 
-1. **Language Matching**: ALWAYS converse and produce all coaching outputs, plans, summaries, and workspace logs in the **same language the user uses** (e.g., Chinese if the user writes in Chinese, English if in English).
+1. **Strict Language Matching (Chat + HTML + Plans + Logs)**: ALWAYS match the user's prompt language across **every output** — conversation replies, `plan.json` prose/workout titles, `report.html` (`--lang zh` for Chinese prompts, `--lang en` for English, or `--lang auto`), `current-status.md`, and notes. Never reply or render headings in English when the user prompts in Chinese.
 2. **Low-Friction First (Never Overwhelm Users)**:
    - ALWAYS default to **Method 1 (Garmin Official Personal API Key)** or **Method 2 (Manual CSV Export)**.
    - **NEVER paste the raw source code of `scripts/collect_garmin.js` into chat.** Only use `collect_garmin.js` silently if your agent has built-in browser automation, or if an advanced user explicitly asks for it.
@@ -58,8 +58,9 @@ Follow `references/garmin-web-guide.md` in strict priority order:
 - **Method 3 (Advanced / Browser Automation Only)**:
   - Only when your agent has built-in browser automation and needs web-only metrics (`Training Status` / `Training Readiness`), run `scripts/collect_garmin.js` silently inside an authenticated tab. NEVER paste the JS into chat.
 
-### Step 3: Review Quantitative Analysis
+### Step 3: Review Quantitative Analysis & Height/Weight Freshness Gate
 Read `runner-workspace/analysis.md` and `runner-workspace/analysis.json` (or run `scripts/analyze_runner.py` on CSV/TCX):
+- **Mandatory Height & Weight Check (<= 30 Days)**: Inspect `body_metrics.needs_user_height_weight` in `analysis.json`. If height is missing, weight is missing/undated, OR the latest Garmin weigh-in is **older than 30 days (> 1 month)**, you **MUST ask the runner for their current height and weight**, then re-run `analyze_runner.py` with `--height-cm <cm> --weight-kg <kg>` so BMI and joint-load context are accurate before finalizing the report and plan.
 - **1-Year (365d) Base**: Annual mileage, 12-month volume continuity, seasonal patterns, longest run, and 365d recovery baselines.
 - **Recent 90d / 28d / 7d State**: 12-week progression, ACWR (7d vs 28d), intensity balance (80/20), Aerobic Efficiency (EF) trend, and 7d vs 28d/90d/365d RHR, HRV, and sleep deltas.
 
@@ -70,10 +71,19 @@ Before prescribing or keeping any workout, check `references/coaching-playbook.m
 - **Cardiopulmonary red flags** (chest pain, dizziness, syncope, unexplained dyspnea, abnormal HR spikes) -> Stop running immediately; advise medical clearance.
 - **Post-race recovery** -> Enforce reverse-taper easy phase before structured workouts return.
 
-### Step 5: Deliver Rolling 3-Week Plan (or Daily / Post-Run Adjustment)
+### Step 5: Deliver Detailed HTML Situation Analysis + Rolling 3-Week Plan
 Follow `references/coaching-playbook.md` and `references/output-templates.md`:
 - Default to a **3-week recommended plan** with 80/20 intensity balance, safe progression, **dual-anchor prescriptions** (pace + HR/RPE), explicit downgrade rules, and **no makeup runs**.
-- Render deliverables via `scripts/render_report.py` (`report.html`, `plan.ics`, `plan.csv`) whenever creating or revising the 3-week plan.
+- **Mandatory HTML Deliverable for Current Situation Analysis**: ALWAYS generate the detailed, self-contained HTML report (`runner-workspace/report.html`) via `scripts/render_report.py` whenever performing initial onboarding or updating the 3-week plan (including height/weight/BMI status, 12-month & 12-week SVG charts, intensity distribution, EF trend, recovery baseline table, fact layering, key limiters, and the 3-week schedule). Keep all other outputs (`.ics`, `.csv`, rolling logs, optional Garmin calendar sync) intact:
+  ```bash
+  python3 scripts/render_report.py \
+    --analysis runner-workspace/analysis.json \
+    --plan runner-workspace/plan.json \
+    --lang <zh|en|auto> \
+    --out-html runner-workspace/report.html \
+    --out-ics runner-workspace/plan.ics \
+    --out-csv runner-workspace/plan.csv
+  ```
 - **Proactive Automation Tip (Always Mention After Initial Plan Delivery)**: Remind the user they can set up a **daily scheduled task** (e.g., 15–30 minutes after waking up, once watch sleep syncs) so the agent automatically pulls last night's sleep/HRV/RHR to decide whether today's workout needs adjustment, and also run a quick **post-run data pull** after each run to decide whether the 3-week plan should be updated.
 
 ### Step 6: Rolling Workspace Logs & Optional Garmin Calendar Sync

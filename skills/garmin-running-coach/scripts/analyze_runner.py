@@ -1200,6 +1200,73 @@ def evaluate_safety_flags(
     return flags
 
 
+def compute_body_metrics(
+    profile: Dict[str, Any],
+    as_of: dt.date,
+    height_cm_override: Optional[float] = None,
+    weight_kg_override: Optional[float] = None,
+    weight_date_override: Optional[str] = None,
+    stale_days_threshold: int = 30,
+) -> Dict[str, Any]:
+    """Evaluate height, weight freshness (<= 30 days), BMI, and whether to ask the runner."""
+    height_cm = safe_float(profile.get("height_cm"), 1)
+    height_source = "garmin_profile" if height_cm is not None else None
+    if height_cm_override is not None and 80.0 <= height_cm_override <= 250.0:
+        height_cm = round(float(height_cm_override), 1)
+        height_source = "user_self_reported"
+
+    weight_kg = safe_float(profile.get("weight_kg"), 2)
+    weight_date_str = profile.get("weight_date")
+    weight_source = profile.get("weight_source") or ("garmin_weigh_in" if weight_kg is not None and weight_date_str else None)
+
+    if weight_kg_override is not None and 20.0 <= weight_kg_override <= 300.0:
+        weight_kg = round(float(weight_kg_override), 2)
+        weight_date_str = weight_date_override or as_of.isoformat()
+        weight_source = "user_self_reported"
+
+    weight_date_obj = parse_date_str(weight_date_str)
+    weight_age_days: Optional[int] = None
+    if weight_date_obj is not None:
+        weight_age_days = max(0, (as_of - weight_date_obj).days)
+
+    weight_is_stale = (
+        weight_kg is None
+        or weight_date_obj is None
+        or (weight_age_days is not None and weight_age_days > stale_days_threshold)
+    )
+    needs_height = height_cm is None
+    needs_user_input = needs_height or weight_is_stale
+
+    reasons: List[str] = []
+    if needs_height:
+        reasons.append("height missing in Garmin data")
+    if weight_kg is None:
+        reasons.append("weight missing in Garmin data")
+    elif weight_date_obj is None:
+        reasons.append("only undated static profile weight found (unknown recency)")
+    elif weight_age_days is not None and weight_age_days > stale_days_threshold:
+        reasons.append(f"latest Garmin weight ({weight_date_obj.isoformat()}) is {weight_age_days} days old (> {stale_days_threshold} days)")
+
+    bmi: Optional[float] = None
+    if height_cm is not None and height_cm > 0 and weight_kg is not None and weight_kg > 0:
+        h_m = height_cm / 100.0
+        bmi = round(weight_kg / (h_m * h_m), 1)
+
+    return {
+        "height_cm": height_cm,
+        "height_source": height_source,
+        "weight_kg": weight_kg,
+        "weight_date": weight_date_obj.isoformat() if weight_date_obj else None,
+        "weight_age_days": weight_age_days,
+        "weight_source": weight_source,
+        "bmi": bmi,
+        "stale_threshold_days": stale_days_threshold,
+        "weight_is_stale": weight_is_stale,
+        "needs_user_height_weight": needs_user_input,
+        "prompt_reason": "; ".join(reasons) if reasons else None,
+    }
+
+
 def build_analysis(
     activities: List[Dict[str, Any]],
     recovery: List[Dict[str, Any]],
@@ -1210,6 +1277,9 @@ def build_analysis(
     as_of_str: Optional[str] = None,
     max_hr_override: Optional[int] = None,
     include_laps: bool = False,
+    height_cm_override: Optional[float] = None,
+    weight_kg_override: Optional[float] = None,
+    weight_date_override: Optional[str] = None,
 ) -> Dict[str, Any]:
     all_dates: List[dt.date] = []
     for a in activities:
@@ -1275,6 +1345,13 @@ def build_analysis(
     intensity = compute_intensity_distribution(in_window_acts, as_of=as_of, profile=profile, max_hr_override=max_hr_override)
     ef_trend = compute_ef_trend(in_window_acts, as_of=as_of)
     rec_summary = compute_recovery_baselines(recovery, as_of=as_of)
+    body_metrics = compute_body_metrics(
+        profile=profile,
+        as_of=as_of,
+        height_cm_override=height_cm_override,
+        weight_kg_override=weight_kg_override,
+        weight_date_override=weight_date_override,
+    )
     safety_flags = evaluate_safety_flags(acwr, rec_summary, intensity)
 
     recent_runs = []
@@ -1307,7 +1384,11 @@ def build_analysis(
                 "acute_load": profile.get("acute_load"),
                 "chronic_load": profile.get("chronic_load"),
                 "load_ratio": profile.get("load_ratio"),
+                "height_cm": body_metrics["height_cm"],
+                "weight_kg": body_metrics["weight_kg"],
+                "weight_date": body_metrics["weight_date"],
             },
+            "body_metrics": body_metrics,
             "summary_365d": summary_365d,
             "summary_90d": summary_90d,
             "acwr": acwr,
@@ -1352,9 +1433,16 @@ def render_markdown_summary(analysis: Dict[str, Any], include_laps: bool = False
             f"- **ACWR (7d vs 28d)**: Distance {fmt_num(acwr['acwr_distance'], 2)} ({fmt_num(acwr['acute_distance_km_7d'], 1, ' km')} vs {fmt_num(acwr['chronic_distance_weekly_avg_28d_km'], 1, ' km/wk')}) | Duration {fmt_num(acwr['acwr_duration'], 2)}",
             f"- **Intensity ({inten['source']})**: Easy {fmt_num(inten['easy_pct'], 1, '%')} | Moderate {fmt_num(inten['moderate_pct'], 1, '%')} | Hard {fmt_num(inten['hard_pct'], 1, '%')}",
             f"- **Aerobic Efficiency (EF)**: Recent 28d {fmt_num(ef['recent_28d_ef_avg'], 3)} vs Prior {fmt_num(ef['prior_62d_ef_avg'], 3)} (Delta {fmt_num(ef['ef_delta_pct'], 1, '%')})",
-            "",
         ]
     )
+    bm = analysis.get("body_metrics") or {}
+    if bm:
+        w_note = f" (date: {bm['weight_date']}, {bm['weight_age_days']}d ago)" if bm.get("weight_date") else " (undated)"
+        status_note = f"ACTION REQUIRED — ask runner for current height & weight ({bm['prompt_reason']})" if bm.get("needs_user_height_weight") else "Up to date (<= 30 days)"
+        lines.append(
+            f"- **Body Metrics**: Height {fmt_num(bm.get('height_cm'), 1, ' cm')} | Weight {fmt_num(bm.get('weight_kg'), 1, ' kg')}{w_note if bm.get('weight_kg') is not None else ''} | BMI {fmt_num(bm.get('bmi'), 1)} | Status: {status_note}"
+        )
+    lines.append("")
 
     if flags:
         lines.append("## Safety Flags")
@@ -1466,6 +1554,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--as-of", help="Reference date YYYY-MM-DD (default: latest activity/recovery date)")
     parser.add_argument("--tz-offset", help="Optional local timezone offset for UTC TCX timestamps (e.g. +08:00, -05:00)")
     parser.add_argument("--max-hr", type=int, help="Optional athlete max HR for zone estimation fallback")
+    parser.add_argument("--height-cm", type=float, help="Optional user-reported current height in cm (overrides missing Garmin height)")
+    parser.add_argument("--weight-kg", type=float, help="Optional user-reported current weight in kg (overrides missing/stale >30d Garmin weight)")
+    parser.add_argument("--weight-date", help="Optional date YYYY-MM-DD for --weight-kg (default: as-of date)")
     parser.add_argument("--laps", action="store_true", help="Include per-lap breakdown when available")
     parser.add_argument("--out-json", help="Write structured analysis JSON to path")
     parser.add_argument("--out-md", help="Write Markdown summary to path")
@@ -1528,6 +1619,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             as_of_str=args.as_of,
             max_hr_override=args.max_hr,
             include_laps=args.laps,
+            height_cm_override=args.height_cm,
+            weight_kg_override=args.weight_kg,
+            weight_date_override=args.weight_date,
         )
     except Exception as exc:
         print(f"Error analyzing {in_path}: {exc}", file=sys.stderr)
